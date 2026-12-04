@@ -53,7 +53,8 @@ informative:
   RFC3986:
   RFC7951:
   RFC8525:
-  RFC7959:
+  RFC8342:
+  RFC4648:
   I-D.toutain-t2trg-coreconf-m2m:
   RFC6690:
   RFC9423:
@@ -127,7 +128,9 @@ device followed by the domain of the gateway. For instance, the device
 with the host name "device.example.com.gw.example.net". A DNS wildcard
 record for "*.gw.example.net" points all these names to the gateway,
 which then reaches the device with CoAP at the address of
-"device.example.com".
+"device.example.com". Other ways are possible, for instance putting the
+name of the device in the path of the URI, before the RESTCONF root.
+They have no impact on the rest of this document.
 
 ## Path Formats and Examples {#example}
 
@@ -196,9 +199,9 @@ CBOR: 84 19 ee 52 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
 ~~~~
 
 In the RESTCONF format, the "fields" query parameter
-({{Section 4.8.3 of RFC8040}}) can select several nodes of the target. In
-the following example, it selects the leaves algorithm and key-data of
-the same list entry. The gateway converts the request into a FETCH
+({{Section 4.8.3 of RFC8040}}) can select several nodes of the target.
+In the following example, it selects the leaves algorithm and key-data
+of the same list entry. The gateway converts the request into a FETCH
 carrying one instance-identifier for each selected leaf, the keys being
 repeated in each of them. The FETCH response carries the two values, in
 the order of the request, and the gateway returns them in a single
@@ -403,58 +406,191 @@ Content-Type: application/yang-data+json
 }
 ~~~~
 
-# Bootstrap and SID File Discovery {#bootstrap}
+# Bootstrap {#bootstrap}
 
 Before it can convert a request, the gateway has to know which CORECONF
-device is addressed, which YANG modules this device implements, and
-which SID files describe them.
+device is addressed ({{architecture}}), which YANG modules this device
+implements, and which SID files describe them.
 
-A RESTCONF path, like an XPath expression, is ambiguous: it identifies
-the modules by their names. For IETF YANG data models, the prefix
-"ietf-" in a module name can point to an official YANG data model, but
-this is not always the case: only the modules published by the IETF are
-registered in the IANA "YANG Module Names" registry, and nothing
-prevents another organization from using a similar name. On the
-contrary, a SID is non-ambiguous: it belongs to a range allocated to a
-single organization {{RFC9595}}, and it can easily lead to the YANG data
-model or to the SID file, for instance through the DNS
-{{I-D.toutain-core-sid-encoding}}.
+## Universal SIDs and Local Names {#sid-vs-names}
 
-## Device Discovery {#device-discovery}
+The identifiers of RESTCONF are local. A path in the URI, like a member
+name of the JSON encoding {{RFC7951}}, designates a node by the name of
+its module followed by the name of the node. A module name is only
+guaranteed to be unique within a server ({{Section 5.1 of RFC7950}}):
+the developers of modules are only recommended to choose names with a
+low probability of collision, and nothing prevents two organizations,
+in particular in an industrial context, from using the same name. For
+IETF YANG data models, the prefix "ietf-" in a module name can point to
+an official YANG data model, but this is not always the case: only the
+modules published by the IETF are registered in the IANA "YANG Module
+Names" registry. A name therefore only takes its meaning once the
+server is known.
 
-{{I-D.ietf-core-comi}} discovers the resources of a CORECONF device with
-the CoRE Link Format {{RFC6690}}, through "/.well-known/core". This
-discovery suits the RESTCONF side of the gateway, but it is difficult
-to put on a constrained device: the CoRE Link Format is a text format,
-which is not compact, and it identifies the YANG modules by their
-names.
+On the contrary, a SID is universal: it belongs to a range allocated to
+a single organization {{RFC9595}}, it never changes its meaning once
+published, and it can easily lead to the YANG data model or to the SID
+file, for instance through the DNS {{I-D.toutain-core-sid-encoding}} or
+any kind of repository.
 
-This document defines instead the YANG module "ietf-coreconf-well-known"
-({{well-known-module}}). Its list "module" gives the YANG modules
-implemented by the device, each identified by its entry-point SID
-{{RFC9595}}, that is the SID assigned to the module itself. The SID of
-this list is well-known (TBD4): the gateway
-retrieves it with a FETCH on the datastore resource of the device, and
-determines what the device does without any prior knowledge of it. The
-datastore resource is configured in the gateway, and is "/c" by default.
+The gateway therefore cannot convert a RESTCONF identifier from its
+name alone: the SID file necessary to the conversion cannot be found
+from the RESTCONF identifier without a risk of ambiguity.
+
+The gateway needs to query the device to get the SIDs of the modules in
+use, and recovers the SID files from them: the numbers of these SIDs
+carry the truth on the modules of the device. Each module is identified
+by its entry-point SID, that is the SID assigned to the module itself,
+which gives its SID file and its YANG module.
+A RESTCONF identifier is then resolved among the modules of the
+addressed device: the module name gives the entry-point SID, and the SID
+file of the module gives the SIDs of the nodes. This is not ambiguous,
+since the module names are unique within the device.
+
+Two YANG modules can give the modules of a device with their SIDs: the
+constrained YANG library ({{constrained-yang-library}}), whose proposal
+has expired, and "ietf-coreconf-well-known", defined by this document
+({{device-discovery}}).
+
+## Constrained YANG Library {#constrained-yang-library}
+
+{{I-D.ietf-core-yang-library}} defines a constrained version of the
+YANG library {{RFC8525}}, the module "ietf-constrained-yang-library", in
+which each module is identified by its SID, with an optional revision.
+In addition to the modules, the library gives their features and
+deviations, and the datastores. The gateway can read it with a FETCH to
+learn the modules of the device.
+
+This proposal has expired, and no SID has been allocated to the library.
+{{I-D.ietf-core-comi}} assumes the SID 2351 for the container
+yang-library. This document assumes that the SIDs of the module start
+at 2350, its entry point, and are assigned as in a SID file generated
+from the module, so that the container yang-library gets 2351.
+{{fig-tree-yl}} gives the YANG tree diagram {{RFC8340}} of the library,
+with the SID of each node at the left of the tree.
+
+~~~~
+  SID
+ 2350  module: ietf-constrained-yang-library
+ 2351    +--ro yang-library
+ 2358       +--ro module-set* [index]
+ 2368       |  +--ro index                 uint8
+ 2369       |  +--ro module* [identifier]
+ 2372       |  |  +--ro identifier    sid:sid
+ 2375       |  |  +--ro revision?     revision-identifier
+ 2374       |  |  +--ro namespace?    inet:uri
+ 2373       |  |  +--ro location*     inet:uri
+ 2376       |  |  +--ro submodule* [identifier]
+ 2377       |  |  |  +--ro identifier    sid:sid
+ 2379       |  |  |  +--ro revision?     revision-identifier
+ 2378       |  |  |  +--ro location*     inet:uri
+ 2371       |  |  +--ro feature*      sid:sid
+ 2370       |  |  +--ro deviation*    -> ../../module/identifier
+ 2359       |  +--ro import-only-module* [identifier revision]
+ 2360       |     +--ro identifier    sid:sid
+ 2363       |     +--ro revision      union
+ 2362       |     +--ro namespace?    inet:uri
+ 2361       |     +--ro location*     inet:uri
+ 2364       |     +--ro submodule* [identifier]
+ 2365       |        +--ro identifier    sid:sid
+ 2367       |        +--ro revision?     revision-identifier
+ 2366       |        +--ro location*     inet:uri
+ 2380       +--ro schema* [index]
+ 2381       |  +--ro index         uint8
+ 2382       |  +--ro module-set*   -> ../../module-set/index
+ 2355       +--ro datastore* [identifier]
+ 2356       |  +--ro identifier    ds:datastore-ref
+ 2357       |  +--ro schema        -> ../../schema/index
+ 2354       +--ro checksum      binary
+
+         notifications:
+ 2352      +---n yang-library-update
+ 2353         +--ro checksum    -> /yang-library/checksum
+~~~~
+{: #fig-tree-yl title="YANG tree of the constrained YANG library, with the assumed SIDs"}
+
+Moreover, the library carries more than the gateway needs to convert a
+request. It keeps the structure of the YANG library {{RFC8525}} of the
+Network Management Datastore Architecture (NMDA) {{RFC8342}}, in which
+each datastore may have its own schema, made of module sets. A device
+with the unified datastore of {{I-D.ietf-core-comi}} has a single
+datastore, a single schema, and a single module set, but still carries
+this structure. The library also lists the import-only modules, the
+submodules, the features, and the deviations, and gives a checksum,
+which changes with its content, so that a client can check its cache
+without reading the whole library. To convert a request, the gateway
+only needs the entry-point SIDs of the modules, and possibly their
+revisions. The answer is therefore larger than the list of modules
+alone: for the device of the examples, the answer of the library is 66
+bytes, against 35 bytes for the list of modules ({{device-discovery}}).
+The library also makes the implementation in the device more complex,
+since the device has to build this structure and to maintain its
+checksum.
+
+## Well-Known List of Modules {#device-discovery}
+
+The YANG module "ietf-coreconf-well-known" ({{well-known-module}}),
+defined by this document, is an attempt to have a minimal directory
+indicating the modules present on the device.
+
+"ietf-coreconf-well-known" is inspired by the constrained YANG library,
+of which it only keeps the list of modules. Its list "module" gives the
+YANG modules implemented by the device, each identified by its
+entry-point SID {{RFC9595}}. The SID of this list is well-known (TBD4):
+it is the SID that the gateway requests, with a FETCH on the datastore
+resource of the device, to get the modules. The gateway thus determines
+what the device does without any prior knowledge of it. When a request
+arrives for a device that it does not know yet, the gateway first
+requests this list, whatever the request, and keeps it for the next
+requests. The datastore resource is configured in the gateway, and is
+"/c" by default.
+
+The list does not need to contain "ietf-coreconf-well-known" itself: a
+device that answers the FETCH of TBD4 implements it. A device that does
+not implement it returns the CBOR undefined value for TBD4, as for any
+data node that it does not support
+({{Section 3.1.3 of I-D.ietf-core-comi}}).
+
+{{fig-tree-wk}} gives the YANG tree diagram {{RFC8340}} of the module,
+with the SID of each node at the left of the tree. The SIDs are
+assigned as in a SID file generated from the module: the entry point of
+the module comes just before TBD4, and the leaves "entry-point",
+"feature", and "revision" just after.
+
+~~~~
+   SID
+TBD4-1  module: ietf-coreconf-well-known
+TBD4      +--ro module* [entry-point]
+TBD4+1       +--ro entry-point    sid:sid
+TBD4+2       +--ro feature*       sid:sid
+TBD4+3       +--ro revision?      revision-identifier
+~~~~
+{: #fig-tree-wk title="YANG tree of the module ietf-coreconf-well-known, with the SIDs"}
 
 Each entry may also give the revision of the module, so that the
 gateway selects the matching SID file. The revision is optional, since
 it makes the list larger: when it is absent, the gateway uses the latest
 SID file of the module, which is valid for the previous revisions, a SID
-never changing its meaning. To stay compact, the revision is a union of
-an integer made of the year, the month, and the day of the revision date
-(YYYYMMDD), encoded in 5 bytes in CBOR, and of the revision date string
-(YYYY-MM-DD), encoded in 11 bytes. Both are encoded without CBOR tag
-{{RFC9254}}, the major type distinguishing them.
+never changing its meaning. To stay compact, the revision has the type
+of the constrained YANG library: a binary string of 4 bytes, each nibble
+representing a digit of the revision date, encoded in 5 bytes in CBOR.
+For instance, the revision 2014-08-06 is encoded as h'20140806'.
+
+Each entry also lists the features of the module that the device
+supports, each identified by its SID {{RFC9595}}. When no feature is
+listed, the device supports none of the features of the module. The
+gateway cannot learn them otherwise: a FETCH of a data node depending on
+a feature returns the CBOR undefined value both when the feature is not
+supported and when the node is not instantiated
+({{Section 3.1.3 of I-D.ietf-core-comi}}).
 
 The following example uses a device that implements, in addition to
 "ietf-coreconf-well-known", the module ietf-system, whose SIDs are
 assigned from 1700, and the module coreconf-m2m
 {{I-D.toutain-t2trg-coreconf-m2m}}, whose SIDs are assigned from 62000.
 The device gives the revision 2014-08-06 of ietf-system, and no
-revision for coreconf-m2m. The SIDs of the leaves "entry-point" and
-"revision" are assumed to be TBD4+1 and TBD4+2.
+revision for coreconf-m2m. It supports the feature ntp of ietf-system,
+whose SID is assumed to be 1710; coreconf-m2m has no feature.
 
 ~~~~
 FETCH /c
@@ -469,7 +605,8 @@ Content-Format: TBD3 (application/yang-instances+cbor-seq)
   TBD4 : [                 / module (well-known SID) /
     {
       1 : 1700,            / entry-point (TBD4+1): ietf-system /
-      2 : 20140806         / revision (TBD4+2): 2014-08-06 /
+      2 : [1710],          / feature (TBD4+2): ntp /
+      3 : h'20140806'      / revision (TBD4+3): 2014-08-06 /
     },
     {
       1 : 62000            / entry-point (TBD4+1): coreconf-m2m /
@@ -478,61 +615,18 @@ Content-Format: TBD3 (application/yang-instances+cbor-seq)
 }
 ~~~~
 
-When the gateway needs the features or the deviations of the
-modules, it can read the YANG library
-{{I-D.ietf-core-yang-library}} of the device with CORECONF, once the SID
-file of the YANG library is known.
-
-## SID File Retrieval {#sid-file-retrieval}
-
-The gateway needs, for each module of the device, the SID file with the
-SID extensions {{I-D.toutain-core-sid-extension}}. The sid-extensions
-leaf of the header of the file indicates that the items carry type
-information and keys. A SID file without this indication does not give
-the keys of the lists and the types of the leaves, and cannot be used
-to convert the predicates of a URI.
-
-The gateway obtains the SID files in the following order:
-
-1. The SID files stored locally in the gateway, selected with the
-   entry-point SID of the module. The files are put there by the
-   operator, for instance when the device is installed.
-
-2. When no local file matches, the gateway discovers the SID file with
-   the DNS {{I-D.toutain-core-sid-encoding}}. From the entry-point SID
-   of the module, the gateway builds the SID DNS name and queries its
-   TXT records. The "repository" key gives the location of the SID
-   repository from which the file is retrieved. A SID that is not an
-   entry point, received for instance in a response of the device, can
-   also be resolved: its records give the entry-point SID of its module,
-   which is then queried in turn.
-
-3. If the DNS does not return a result, the discovery fails and the
-   gateway cannot serve the module. It answers the RESTCONF requests on
-   this module with an error.
-
-A SID, once published, never changes its meaning. The gateway can
-therefore keep the SID files it retrieved, and the DNS answers, without
-having to check them again for the revision of the module.
-
-The gateway also needs the YANG module of each SID file, identified by
-the "module-name" and "module-revision" of the header of the SID file.
-It gives the XML namespace of the module, which is required to build the
-"ietf-yang-library" module that RESTCONF clients expect {{RFC8040}}. The
-YANG modules are obtained in the same way as the SID files.
-
-A module name cannot be guaranteed to be unique, in particular in an
-industrial context: the developers of modules are only recommended to
-choose names with a low probability of collision
-({{Section 5.1 of RFC7950}}). The gateway therefore links the YANG
-module and the SID file to the entry-point SID of the module, and not
-only to its name. A RESTCONF request only gives a module name, which is
-resolved among the modules of the addressed device: the name gives the
-entry-point SID, and then both files. This is not ambiguous, since all
-module names are unique within a server
-({{Section 5.1 of RFC7950}}).
+When the gateway needs the deviations of the modules, it can read the
+YANG library {{I-D.ietf-core-yang-library}} of the device with CORECONF,
+once the SID file of the YANG library is known.
 
 # Resource Discovery {#resource-discovery}
+
+The resource discovery with "/.well-known/core" does not concern
+RESTCONF: it targets a CoAP client, or a simple HTTP client through the
+gateway ({{gateway-well-known}}). A RESTCONF client uses another format:
+it finds the root of the API with "/.well-known/host-meta"
+({{Section 3.1 of RFC8040}}), and the modules with "ietf-yang-library"
+{{RFC8525}}.
 
 The "/.well-known/core" resource uses the CoRE Link Format {{RFC6690}}.
 The URI of a resource is written between "<" and ">", and attributes may
@@ -607,34 +701,36 @@ GET /c
 Content-Format: 140 (application/yang-data+cbor; id=sid)
 
 {
-  TBD4 : [               / module (well-known SID) /
-    { 1 : 1700,          / entry-point: ietf-system /
-      2 : 20140806 },    / revision /
-    { 1 : 62000 }        / entry-point: coreconf-m2m /
+  TBD4 : [                / module (well-known SID) /
+    { 1 : 1700,           / entry-point: ietf-system /
+      2 : [1710],         / feature: ntp /
+      3 : h'20140806' },  / revision /
+    { 1 : 62000 }         / entry-point: coreconf-m2m /
   ],
-  62002 : { ... },       / bootstrap /
-  62011 : { ... },       / characteristics /
-  62056 : { ... },       / transducers /
-  ...                    / data nodes of ietf-system /
+  62002 : { ... },        / bootstrap /
+  62011 : { ... },        / characteristics /
+  62056 : { ... },        / transducers /
+  ...                     / data nodes of ietf-system /
 }
 ~~~~
 {: #fig-ds-get title="Reading the full datastore"}
 
-A client that uses a FETCH instead of a GET does not learn anything
-from the "core.c.ds" resource type: a FETCH lists the SIDs requested,
-and this discovery does not give any of them. The best strategy is then
-to FETCH the well-known SID of the list of modules (TBD4) of
-"ietf-coreconf-well-known" ({{device-discovery}}), to learn which
-modules exist on the device.
+If we want to avoid implementing GET in the device, the client uses a
+FETCH instead, and does not learn anything from the "core.c.ds" resource
+type: a FETCH lists the SIDs requested, and this discovery does not give
+any of them. The best strategy is then to FETCH the well-known SID of
+the list of modules (TBD4) of "ietf-coreconf-well-known"
+({{device-discovery}}), to learn which modules exist on the device, and
+to find their top-level containers in the .sid and .yang files
+retrieved.
 
 ### YANG Library (core.c.yl) {#rt-yl}
 
-The constrained YANG library {{I-D.ietf-core-yang-library}} is an
-expired proposal, from which "ietf-coreconf-well-known"
-({{well-known-module}}) is inspired. The YANG library lists the modules
-present in the device. No SID is allocated to it yet:
-{{I-D.ietf-core-comi}} assumes the SID 2351, written "kv" in the base64
-notation.
+The resource type "core.c.yl" relies on the constrained YANG library
+({{constrained-yang-library}}), which lists the modules present in the
+device. This proposal has expired, and no SID has been allocated to the
+library: the resource type refers to a module that is not standardized.
+Its SID is assumed to be 2351, written "kv" in the base64 notation.
 
 ~~~~
 GET /.well-known/core?rt=core.c.yl
@@ -650,13 +746,18 @@ The response gives the root resource of the YANG library of the device.
 Its path is the datastore path followed by the SID of the library. The
 client then reads the library with CORECONF.
 
-In addition to the modules, the library gives their features and
-deviations, and the datastores. Its module
-"ietf-constrained-yang-library" identifies each module by its SID, with
-an optional revision. From this information, a client can infer the data
-nodes that the device supports.
+From the modules, their features, and their deviations, a client can
+infer the data nodes that the device supports.
 
 ### Data Node Resources (core.c.dn) {#rt-dn}
+
+A client discovers the data nodes of the device with a GET on
+"/.well-known/core" with the resource type "core.c.dn". The device
+answers with one link for each data node that it implements, that is
+for everything that a client can request. The target of a link is the
+datastore path followed by the SID of the node, written with the
+characters of the base64url alphabet {{RFC4648}}, each character giving
+6 bits of the SID, the most significant first.
 
 ~~~~
 GET /.well-known/core?rt=core.c.dn
@@ -672,21 +773,41 @@ Content-Format: 40 (application/link-format)
 ~~~~
 {: #fig-rt-dn title="Discovery of the data nodes"}
 
-The response contains one link for each data node implemented by the
-device. In the example, "a6" and "a7" stand for the SIDs 1722
+In {{fig-rt-dn}}, "a6" and "a7" stand for the SIDs 1722
 (boot-datetime) and 1723 (current-datetime) of the module ietf-system,
 and "PI7" for the SID 62011 (characteristics) of the module
-coreconf-m2m. A client can then check that a data node is present,
-without reading the YANG library.
+coreconf-m2m. This writing is compact but not readable: the client has
+to decode the SID, and then to look for its name in the SID file. A
+client can then check that a data node is present, without reading the
+YANG library.
 
-A link designates a data node, and not one of its instances: it does
-not give the keys of the lists. Neither does it give the module of the
+The answer contains every data node of every module. For the device of
+the examples, made of "ietf-coreconf-well-known", coreconf-m2m, and
+ietf-system, it has 128 links: 3 for "ietf-coreconf-well-known", 68 for
+coreconf-m2m, and 57 for ietf-system when all its features are
+implemented. The answer is large, and brings little: a link gives
+neither the name of the node, nor its module, nor the keys to use to
+access it.
+
+A link designates a data node, and not one of its instances: it gives
+no idea of the keys to use to access the node. When the node is in a
+list, the client has to find the keys of the list, and their types, in
+the SID file with the SID extensions {{I-D.toutain-core-sid-extension}},
+or in the YANG module. Neither does the link give the module of the
 node, which has to be deduced from the SID. The list of links may become
 very long; an implementation should then offer a way to obtain it with
 several GET requests, for instance with pagination. How a SID is written
 in a path segment is still an open issue of {{I-D.ietf-core-comi}}.
 
 ### Event Stream Resource (core.c.es) {#rt-es}
+
+The YANG notifications of the device are delivered through event stream
+resources, which the client observes {{RFC7641}}. A server has a default
+stream, and may add others for different needs. As for the datastore,
+the path of a stream is left to the implementer: "/s" is only an example
+({{Section 3 of I-D.ietf-core-comi}}). The discovery with the resource
+type "core.c.es" is therefore useful, since it gives the actual paths of
+the streams.
 
 ~~~~
 GET /.well-known/core?rt=core.c.es
@@ -698,62 +819,52 @@ Content-Format: 40 (application/link-format)
 ~~~~
 {: #fig-rt-es title="Discovery of the event stream"}
 
-The response gives the event stream resources, from which the client
-receives the YANG notifications. A server has a default stream, and may
-add others for different needs.
+The response gives the location of the default stream, "/s" in the
+example.
 
-The client subscribes with a GET carrying the Observe option {{RFC7641}}
-on the stream. Each response contains a CBOR sequence of zero or more
-notifications. To receive only some of them, the client uses a FETCH
-with the Observe option, whose payload lists their identifiers; a server
-that does not support filtering ignores this list and sends all the
-notifications.
+The client subscribes with a GET or a FETCH carrying the Observe option
+{{RFC7641}} on the stream, the use of the Observe option with a FETCH
+being specified in {{Section 2.4 of RFC8132}}. Each response contains a
+CBOR sequence of zero or more notifications. With a GET, the client
+receives all the notifications. With a FETCH, whose payload lists their
+identifiers, it receives only some of them; a server that does not
+support filtering ignores this list and sends all the notifications.
 
 None of these four resource types lists the YANG modules of the device,
 which are only given by the YANG library.
 
-# Scenarios {#scenarios}
+# Scenarios for a Simple HTTP Client {#scen-http}
 
-This section studies the use of "/.well-known/core" and its impact on a
-constrained device, in terms of exchange volume and of number of round
-trips (RTT) that the gateway needs to get the information from the
-device.
+In these scenarios, a client outside of the constrained network uses
+HTTP and wants textual data, but remains in the CORECONF world. It
+understands the CoRE Link Format, and follows the same steps as a
+CORECONF client, with the same resources: the gateway only replaces CBOR
+by JSON, and the SIDs by the names. The data are designated with the
+XPath format ({{path-xpath}}).
 
-We study several scenarios, in which a client outside of the constrained
-network accesses the data of the device through the gateway.
-
-In all of them, the device contains a YANG module which describes it,
-either "ietf-coreconf-well-known" ({{well-known-module}}) or the
-constrained YANG library {{I-D.ietf-core-yang-library}}, and the modules
-coreconf-m2m {{I-D.toutain-t2trg-coreconf-m2m}} and ietf-system
-{{RFC7317}}.
-
-We limit the interaction with the devices to FETCH and iPATCH. In the
-figures, the HTTP messages start at the margin, and the CoAP messages,
-exchanged with the device, are indented.
+In all the scenarios, of this section and of {{scen-restconf}}, the
+device implements "ietf-coreconf-well-known" ({{well-known-module}}),
+and the modules coreconf-m2m {{I-D.toutain-t2trg-coreconf-m2m}} and
+ietf-system {{RFC7317}}. The interaction with the device is limited to
+FETCH and iPATCH. In the figures, the HTTP messages start at the margin,
+and the CoAP messages, exchanged with the device, are indented.
 
 The number above an arrow between the device and the gateway is the size
 in bytes of the CoAP message, with a token of 2 bytes, without UDP, IP,
 and security headers. These sizes are estimates: the well-known SIDs are
 assumed to be encoded on 3 bytes, and the data values are illustrative.
-The scenarios are shown with "ietf-coreconf-well-known"; {{ds-yl}} gives
-what changes with the constrained YANG library.
 
-## Reading the Datastore {#case-ds}
+The scenarios read the whole datastore, read one leaf of a list entry,
+write a leaf, and receive a notification. The list entry is the NTP
+server "tic.nrc.ca" of ietf-system. The list ntp/server (SID 1756) has
+the key name. The SIDs of ietf-system are those assigned in
+{{I-D.ietf-core-comi}}: name is SID 1759, prefer is SID 1760, udp is SID
+1761, and address is SID 1762. The values are illustrative.
 
-In this first case, the client has asked for the datastore resource
-(rt="core.c.ds"), and then reads the whole datastore. For a RESTCONF
-client, the search for the root of the API and for "ietf-yang-library"
-precedes the access to the data; these steps are expected to be the same
-in all the cases.
+## Reading the Datastore {#ds-textual}
 
-### Textual Form of CORECONF {#ds-textual}
-
-In this scenario, the client uses HTTP and wants textual data, but
-remains in the CORECONF world. It also understands the CoRE Link Format,
-and follows the same steps as a CORECONF client, with the same
-resources: the gateway only replaces CBOR by JSON, and the SIDs by the
-names ({{fig-ds-text}}).
+The client first asks for the datastore resource (rt="core.c.ds"), and
+then reads the whole datastore ({{fig-ds-text}}).
 
 ~~~~
  Device   Gateway    HTTP
@@ -761,6 +872,19 @@ names ({{fig-ds-text}}).
    |        |        |
    |        |<-------|  GET /.well-known/core?rt=core.c.ds HTTP/1.1
    |        |        |  Host: device.example.com.gw.example.net
+   |        |        |
+   |        |        |  [ Gateway only: unknown device, requests
+   |        |        |    its list of modules ]
+   |  14 B  |        |
+   |<-------|        |    FETCH /c
+   |        |        |    Content-Format: TBD2
+   |        |        |    TBD4          / list of modules /
+   |  35 B  |        |
+   |------->|        |    2.05 Content
+   |        |        |    Content-Format: TBD3
+   |        |        |    {TBD4 : [{1 : 1700, 2 : [1710],
+   |        |        |              3 : h'20140806'},
+   |        |        |             {1 : 62000}]}
    |        |        |
    |        |------->|  HTTP/1.1 200 OK
    |        |        |  Content-Type: application/link-format
@@ -770,19 +894,11 @@ names ({{fig-ds-text}}).
    |        |<-------|  GET /c HTTP/1.1
    |        |        |  Host: device.example.com.gw.example.net
    |        |        |  Accept: application/yang-data+json
-   |  14 B  |        |
-   |<-------|        |    FETCH /c
-   |        |        |    Content-Format: TBD2
-   |        |        |    TBD4          / list of modules /
-   |  30 B  |        |
-   |------->|        |    2.05 Content
-   |        |        |    Content-Format: TBD3
-   |        |        |    {TBD4 : [{1 : 1700, 2 : 20140806},
-   |        |        |             {1 : 62000}]}
    |        |        |
-   |        |        |  [ Gateway only: reads the .sid and .yang
-   |        |        |    files of 1700 and 62000 to find their
-   |        |        |    top-level data nodes ]
+   |        |        |  [ Gateway only: since we want to avoid
+   |        |        |    GET to the device, reads the .sid and
+   |        |        |    .yang files of 1700 and 62000 to find
+   |        |        |    their top-level data nodes ]
    |  26 B  |        |
    |<-------|        |    FETCH /c
    |        |        |    Content-Format: TBD2
@@ -810,16 +926,19 @@ names ({{fig-ds-text}}).
 ~~~~
 {: #fig-ds-text title="Textual form of CORECONF, with ietf-coreconf-well-known"}
 
-The gateway answers the discovery without any exchange with the device,
-since it knows the path of the datastore. The GET of the client on "/c"
-is converted into two FETCH on the constrained link: one for the list of
-modules, and one for their data.
+When the first request arrives, the device is unknown to the gateway.
+Its first step is then to request the list of modules of the device,
+with a FETCH of TBD4 ({{device-discovery}}), to be able to understand
+the XPath of the requests ({{sid-vs-names}}). It keeps this list for
+the next requests on the device, and answers the discovery, since it
+knows the path of the datastore.
 
-The gateway first retrieves the list of modules with a FETCH, and then
-requests, with another FETCH, the data nodes that their SID files give
-at the top level. A data node which the device does not support, or
-which has no value, is returned as undefined {{I-D.ietf-core-comi}}, and
-the gateway omits it.
+Since we want to avoid GET to the device ({{architecture}}), the GET
+of the client on "/c" is then converted into a single FETCH, of
+the data nodes that the SID files of the modules give at the top level.
+A data node which the device does not support, or which has no value,
+is returned as undefined {{I-D.ietf-core-comi}}, and the gateway omits
+it.
 
 A YANG module is not a data node: the entry-point SID of a module cannot
 be requested with a FETCH to obtain all its data. The gateway has to
@@ -835,15 +954,213 @@ reset-stats (62049) is a remote procedure call.
 Between the two FETCH, the gateway reads files which do not come from
 the device. Without them, there is no means to know the SIDs to request:
 a client which only talks to the device can only read the datastore with
-a GET. {{fetch-module}} removes this need.
+a GET. A FETCH without argument, proposed in {{comi-proposal}}, removes
+this need.
 
-### Full RESTCONF Client {#ds-restconf}
+## Reading a Leaf of a List Entry {#pred-textual}
 
-In this scenario, we study how a RESTCONF gateway can interact with a
+The client first discovers the YANG data models of the device with the
+resource type "core.c.dm" ({{rt-dm}}). From the entry-point SID of
+ietf-system, it retrieves the YANG module, and finds the path of the
+leaf that it wants, and the key of the list. It then reads this leaf,
+the address of the NTP server "tic.nrc.ca", designated with the XPath
+format ({{path-xpath}}): unlike the RESTCONF format, the predicates name
+the keys. The square brackets are percent-encoded in the request
+{{RFC3986}}; the figure shows them decoded for readability
+({{fig-pred-text}}).
+
+~~~~
+ Device   Gateway    HTTP
+                    client
+   |        |        |
+   |        |<-------|  GET /.well-known/core?rt=core.c.dm HTTP/1.1
+   |        |        |  Host: device.example.com.gw.example.net
+   |        |        |
+   |        |        |  [ Gateway only: unknown device, requests
+   |        |        |    its list of modules ]
+   |  14 B  |        |
+   |<-------|        |    FETCH /c
+   |        |        |    Content-Format: TBD2
+   |        |        |    TBD4          / list of modules /
+   |  35 B  |        |
+   |------->|        |    2.05 Content
+   |        |        |    Content-Format: TBD3
+   |        |        |    {TBD4 : [{1 : 1700, 2 : [1710],
+   |        |        |              3 : h'20140806'},
+   |        |        |             {1 : 62000}]}
+   |        |        |
+   |        |------->|  HTTP/1.1 200 OK
+   |        |        |  Content-Type: application/link-format
+   |        |        |
+   |        |        |  </c/ietf-coreconf-well-known:>;
+   |        |        |    rt="core.c.dm";sid=TBD4-1,
+   |        |        |  </c/ietf-system:>;rt="core.c.dm";sid=1700,
+   |        |        |  </c/coreconf-m2m:>;rt="core.c.dm";
+   |        |        |    sid=62000
+   |        |        |
+   |        |        |  [ Client only: retrieves the YANG module
+   |        |        |    of SID 1700, and finds the path of the
+   |        |        |    leaf address and the key of the list
+   |        |        |    server ]
+   |        |        |
+   |        |<-------|  GET /c/ietf-system:system/ntp/
+   |        |        |    server[name='tic.nrc.ca']/udp/address
+   |        |        |    HTTP/1.1
+   |        |        |  Host: device.example.com.gw.example.net
+   |        |        |  Accept: application/yang-data+json
+   |        |        |
+   |        |        |  [ Gateway only: the modules are known
+   |        |        |    since the discovery; finds 1762 and
+   |        |        |    the type of the key in the SID file
+   |        |        |    of 1700 ]
+   |  26 B  |        |
+   |<-------|        |    FETCH /c
+   |        |        |    Content-Format: TBD2
+   |        |        |    [1762, "tic.nrc.ca"]  / address /
+   |  28 B  |        |
+   |------->|        |    2.05 Content
+   |        |        |    Content-Format: TBD3
+   |        |        |    {1762 : "132.246.11.231"}  / address /
+   |        |        |
+   |        |------->|  HTTP/1.1 200 OK
+   |        |        |  Content-Type: application/yang-data+json
+   |        |        |
+   |        |        |  {"ietf-system:address": "132.246.11.231"}
+   |        |        |
+~~~~
+{: #fig-pred-text title="Reading a leaf of a list entry: simple HTTP gateway"}
+
+The exchange starts from scratch: the device is unknown to the gateway
+when the discovery arrives. The gateway first requests the list of
+modules of the device ({{device-discovery}}), builds the "core.c.dm"
+links from it, and keeps it for the next requests. When the request on
+the leaf arrives, the list gives the entry-point SID of ietf-system
+from its name. A single request is then sent on the constrained link:
+the SID of the leaf and the value of the key of the list designate the
+instance, and no other data node has to be listed. The SID file needs
+the SID extensions {{I-D.toutain-core-sid-extension}}, which give the
+keys of the list and their types.
+
+## Writing a Leaf {#write-textual}
+
+The client changes the leaf prefer of the NTP server "tic.nrc.ca" with a
+PUT, the device being known ({{pred-textual}}). The gateway converts the
+PUT into an iPATCH, which replaces the value of the leaf, or creates it
+({{fig-write-text}}).
+
+~~~~
+ Device   Gateway    HTTP
+                    client
+   |        |        |
+   |        |<-------|  PUT /c/ietf-system:system/ntp/
+   |        |        |    server[name='tic.nrc.ca']/prefer
+   |        |        |    HTTP/1.1
+   |        |        |  Host: device.example.com.gw.example.net
+   |        |        |  Content-Type: application/yang-data+json
+   |        |        |
+   |        |        |  {"ietf-system:prefer": false}
+   |        |        |
+   |        |        |  [ Gateway only: finds 1760 and the type
+   |        |        |    of the key in the SID file of 1700 ]
+   |  28 B  |        |
+   |<-------|        |    iPATCH /c
+   |        |        |    Content-Format: TBD3
+   |        |        |    {[1760, "tic.nrc.ca"] : false}
+   |   6 B  |        |
+   |------->|        |    2.04 Changed
+   |        |        |
+   |        |------->|  HTTP/1.1 204 No Content
+   |        |        |
+~~~~
+{: #fig-write-text title="Writing a leaf: simple HTTP gateway"}
+
+An iPATCH is answered with 2.04 (Changed), whether it replaces the value
+or creates it ({{I-D.ietf-core-comi}}). The gateway cannot tell the two
+cases apart, and answers 204 (No Content).
+
+## Receiving a Notification {#notif-textual}
+
+The client receives the notification sensor-alert of coreconf-m2m (SID
+62052), sent when a measurement exceeds a threshold. It contains the
+list target (SID 62053), whose entries give the type of the measurement
+(SID 62054), an identity derived from transducer-type, and its value
+(SID 62055). The type is the identity temperature of a module describing
+the sensor, named example-sensor in this example, whose SID is assumed
+to be 63001.
+
+As in {{notifications}}, the client receives the notifications as
+Server-Sent Events, by a GET on "/s/" followed by the path of the
+notification in the XPath style. The gateway observes the event stream
+of the device with a FETCH {{RFC7641}} on the SID of the notification.
+Since the gateway only replaces CBOR by JSON, and the SIDs by the names,
+each notification is sent as is, without the
+"ietf-restconf:notification" container ({{fig-notif-text}}).
+
+~~~~
+ Device   Gateway    HTTP
+                    client
+   |        |        |
+   |        |<-------|  GET /s/coreconf-m2m:sensor-alert HTTP/1.1
+   |        |        |  Host: device.example.com.gw.example.net
+   |        |        |  Accept: text/event-stream
+   |  15 B  |        |
+   |<-------|        |    FETCH /s
+   |        |        |    Observe: 0
+   |        |        |    Content-Format: TBD2
+   |        |        |    62052         / sensor-alert /
+   |  10 B  |        |
+   |------->|        |    2.05 Content
+   |        |        |    Observe: 12
+   |        |        |    Content-Format: TBD3
+   |        |        |    (empty payload)
+   |        |        |
+   |        |------->|  HTTP/1.1 200 OK
+   |        |        |  Content-Type: text/event-stream
+   |        |        |
+   |  26 B  |        |
+   |------->|        |    2.05 Content
+   |        |        |    Observe: 13
+   |        |        |    Content-Format: TBD3
+   |        |        |    {62052 : {1 : [        / target /
+   |        |        |      {1 : 63001,          / temperature /
+   |        |        |       2 : 31}]}}          / value /
+   |        |        |
+   |        |------->|  data: {"coreconf-m2m:sensor-alert": {
+   |        |        |  data:  "target": [{
+   |        |        |  data:   "type": "example-sensor:temperature",
+   |        |        |  data:   "value": "31"}]}}
+   |        |        |
+~~~~
+{: #fig-notif-text title="Receiving a notification: simple HTTP gateway"}
+
+The first response, which establishes the subscription, carries no
+notification, since the device has nothing to report yet
+({{I-D.ietf-core-comi}}): the gateway only starts the stream. The
+following responses carry the notifications. The value of the Observe
+option is a sequence number chosen by the device {{RFC7641}}. The value
+of the measurement is an int64, written as a string in JSON
+({{Section 6.1 of RFC7951}}).
+
+# Scenarios for a RESTCONF Client {#scen-restconf}
+
+In these scenarios, we study how a RESTCONF gateway can interact with a
 CORECONF device. The client is an ordinary RESTCONF client, which does
 not know that the device uses CORECONF: it uses neither
-"/.well-known/core" nor "/c" ({{fig-ds-restconf}}). The gateway sends
-the same FETCH to the device as in {{ds-textual}}.
+"/.well-known/core" nor "/c". The search for the root of the API and
+for "ietf-yang-library" precedes the access to the data; these steps
+are the same in all the cases. The data are designated with the
+RESTCONF format ({{path-restconf}}).
+
+The device and the conventions of the figures are those of
+{{scen-http}}. The CoAP messages are only summarized, since they are
+detailed in {{scen-http}}. The scenarios read the whole datastore and
+one entry of a list, the NTP server "tic.nrc.ca" of ietf-system.
+
+## Reading the Datastore {#ds-restconf}
+
+The client first searches for the root of the API and reads
+"ietf-yang-library" ({{fig-ds-restconf-yl}}), and then reads the whole
+datastore ({{fig-ds-restconf}}).
 
 ~~~~
  Device   Gateway  RESTCONF
@@ -851,6 +1168,9 @@ the same FETCH to the device as in {{ds-textual}}.
    |        |        |
    |        |<-------|  GET /.well-known/host-meta HTTP/1.1
    |        |        |  Host: device.example.com.gw.example.net
+   |        |        |
+   |<-------|        |    FETCH /c  TBD4  / list of modules /
+   |------->|        |    2.05 Content  {TBD4 : [...]}
    |        |        |
    |        |------->|  HTTP/1.1 200 OK
    |        |        |  Content-Type: application/xrd+xml
@@ -861,40 +1181,128 @@ the same FETCH to the device as in {{ds-textual}}.
    |        |        |
    |        |<-------|  GET /restconf/data/
    |        |        |    ietf-yang-library:yang-library HTTP/1.1
-   |  14 B  |        |
-   |<-------|        |    FETCH /c
-   |        |        |    Content-Format: TBD2
-   |        |        |    TBD4          / list of modules /
-   |  30 B  |        |
-   |------->|        |    2.05 Content
-   |        |        |    Content-Format: TBD3
-   |        |        |    {TBD4 : [{1 : 1700, 2 : 20140806},
-   |        |        |             {1 : 62000}]}
+   |        |        |
+   |        |        |  [ Gateway only: builds yang-library from
+   |        |        |    the list of modules, the .sid and
+   |        |        |    .yang files ]
    |        |        |
    |        |------->|  HTTP/1.1 200 OK
    |        |        |  Content-Type: application/yang-data+json
    |        |        |
    |        |        |  {"ietf-yang-library:yang-library": {...}}
    |        |        |
-   |        |<-------|  GET /restconf/data HTTP/1.1
+~~~~
+{: #fig-ds-restconf-yl title="RESTCONF client: root of the API and YANG library"}
+
+The gateway has more work to do than in {{ds-textual}}:
+
+1. When the first request arrives, the device is unknown to the
+   gateway: it requests the list of modules of the device, as in
+   {{ds-textual}}, and keeps it for the next requests.
+
+2. It answers the search for the root of the RESTCONF API
+   ({{Section 3.1 of RFC8040}}).
+
+3. It builds the module "ietf-yang-library" {{RFC8525}}, which the
+   device does not implement, without any exchange with the device.
+
+The list of modules gives the entry-point SID, the features, and the
+revision of each module. The entry-point SID and the revision select
+the SID file and the YANG module. The name of the module comes from the
+SID file, and the namespace, the submodules, and the import-only modules
+from the YANG module. When the list gives no revision, as for
+coreconf-m2m, the gateway uses the revision of the latest SID file. The
+features are converted from their SIDs into their names. The other
+parameters take default values: a single module set and schema, used by
+the running and operational datastores, and no deviation. When the
+device also implements the constrained YANG library, the gateway takes
+the deviations from it. The "content-id" is computed by the gateway, for
+instance from the list of modules, so that it changes with it.
+
+{{fig-ds-restconf-yl-json}} gives the answer of the gateway. The module
+set lists the three modules of the device, including
+"ietf-coreconf-well-known", and the modules that they import. The
+revisions of the import-only modules are those of the YANG modules used
+by the gateway, the import statements of the example not giving any
+revision. Only the first of them are shown.
+
+~~~~
+{
+  "ietf-yang-library:yang-library": {
+    "module-set": [
+      {
+        "name": "device",
+        "module": [
+          {
+            "name": "ietf-coreconf-well-known",
+            "revision": "2026-12-04",
+            "namespace":
+              "urn:ietf:params:xml:ns:yang:ietf-coreconf-well-known"
+          },
+          {
+            "name": "ietf-system",
+            "revision": "2014-08-06",
+            "namespace": "urn:ietf:params:xml:ns:yang:ietf-system",
+            "feature": ["ntp"]
+          },
+          {
+            "name": "coreconf-m2m",
+            "revision": "2026-09-01",
+            "namespace": "urn:ietf:params:xml:ns:yang:coreconf-m2m"
+          }
+        ],
+        "import-only-module": [
+          {
+            "name": "ietf-sid-file",
+            "revision": "2024-07-31",
+            "namespace": "urn:ietf:params:xml:ns:yang:ietf-sid-file"
+          },
+          {
+            "name": "ietf-yang-types",
+            "revision": "2013-07-15",
+            "namespace":
+              "urn:ietf:params:xml:ns:yang:ietf-yang-types"
+          },
+          ...
+        ]
+      }
+    ],
+    "schema": [
+      {
+        "name": "device",
+        "module-set": ["device"]
+      }
+    ],
+    "datastore": [
+      {
+        "name": "ietf-datastores:running",
+        "schema": "device"
+      },
+      {
+        "name": "ietf-datastores:operational",
+        "schema": "device"
+      }
+    ],
+    "content-id": "1700-20140806-1710-62000"
+  }
+}
+~~~~
+{: #fig-ds-restconf-yl-json title="YANG library built by the gateway"}
+
+The client then reads the whole datastore ({{fig-ds-restconf}}). The
+gateway converts the request on "/restconf/data" into the same FETCH as
+in {{ds-textual}}, of the top-level data nodes of the modules, and
+returns the data in the "ietf-restconf:data" container.
+
+~~~~
+ Device   Gateway  RESTCONF
+                    client
    |        |        |
-   |        |        |  [ Gateway only: reads the .sid and .yang
-   |        |        |    files of 1700 and 62000 to find their
-   |        |        |    top-level data nodes ]
-   |  26 B  |        |
-   |<-------|        |    FETCH /c
-   |        |        |    Content-Format: TBD2
-   |        |        |    62002,        / bootstrap /
-   |        |        |    62011,        / characteristics /
-   |        |        |    62056,        / transducers /
-   |        |        |    ...           / ietf-system /
-   | 172 B  |        |
-   |------->|        |    2.05 Content
-   |        |        |    Content-Format: TBD3
-   |        |        |    {62002 : {...}},
-   |        |        |    {62011 : {...}},
-   |        |        |    {62056 : {...}},
-   |        |        |    ...
+   |        |<-------|  GET /restconf/data HTTP/1.1
+   |        |        |  Host: device.example.com.gw.example.net
+   |        |        |
+   |<-------|        |    FETCH /c  62002, 62011, 62056, ...
+   |------->|        |    2.05 Content  {62002 : {...}}, ...
    |        |        |
    |        |------->|  HTTP/1.1 200 OK
    |        |        |  Content-Type: application/yang-data+json
@@ -906,139 +1314,9 @@ the same FETCH to the device as in {{ds-textual}}.
    |        |        |    ...}}
    |        |        |
 ~~~~
-{: #fig-ds-restconf title="Full RESTCONF client, with ietf-coreconf-well-known"}
+{: #fig-ds-restconf title="RESTCONF client: reading the datastore"}
 
-The gateway has more work to do in this scenario:
-
-1. It answers the search for the root of the RESTCONF API
-   ({{Section 3.1 of RFC8040}}) without any exchange with the device.
-
-2. It builds the module "ietf-yang-library" {{RFC8525}}, which the
-   device does not implement, from the list of modules of the device,
-   the SID files, and the YANG modules.
-
-3. It converts the request on "/restconf/data" into a FETCH of the data
-   nodes of these modules, and returns the data in the
-   "ietf-restconf:data" container.
-
-### With the Constrained YANG Library {#ds-yl}
-
-When the device implements the constrained YANG library instead of
-"ietf-coreconf-well-known", only the first exchange with the device
-changes, in both scenarios: the gateway requests the SID of the library,
-and the answer is larger ({{fig-ds-yl}}). The library of the figure only
-lists the same two modules, to compare the two solutions with the same
-content. Its SIDs are not allocated: 2351 is the value assumed by
-{{I-D.ietf-core-comi}}, and the deltas are illustrative.
-
-~~~~
- Device   Gateway
-   |        |
-   |  14 B  |
-   |<-------|  FETCH /c
-   |        |  Content-Format: TBD2
-   |        |  2351                  / yang-library /
-   |        |
-   |  61 B  |
-   |------->|  2.05 Content
-   |        |  Content-Format: TBD3
-   |        |  {2351 : {
-   |        |    3 : h'01020304',                  / checksum /
-   |        |    4 : [{1 : 1029, 2 : 0}],          / datastore /
-   |        |    7 : [{10 : 0,                     / module-set /
-   |        |          11 : [{3 : 1700, 6 : h'20140806'},
-   |        |                {3 : 62000}]}],
-   |        |    29 : [{1 : 0, 2 : [0]}]}}         / schema /
-   |        |
-~~~~
-{: #fig-ds-yl title="First exchange with the constrained YANG library"}
-
-The client sees little difference. In the textual form, the answer
-contains the library instead of the list of modules. A RESTCONF gateway
-builds "ietf-yang-library" from the library, which also gives the
-features and the deviations of the modules.
-
-### Cost on the Constrained Link {#ds-cost}
-
-In both scenarios, two requests are sent on the constrained link. For
-the RESTCONF client, this assumes that the gateway keeps the list of
-modules that it retrieved to build "ietf-yang-library"; otherwise it has
-to request it again. {{tbl-ds-cost}} gives the size of these two
-requests and of their answers, and the number of round trips without
-block-wise transfer and with blocks of 64 bytes {{RFC7959}}.
-
-| Description of the modules | Bytes | Round trips | With blocks |
-|----------------------------|------:|------------:|------------:|
-| ietf-coreconf-well-known   |   242 |           2 |           4 |
-| Library, same modules      |   273 |           2 |           4 |
-| Library, all modules       |   363 |           2 |           6 |
-{: #tbl-ds-cost title="Cost of reading the datastore of the device"}
-
-"Library, all modules" is a library which also lists itself,
-"ietf-coreconf", and the imported modules.
-
-## Reading a List Entry {#case-predicate}
-
-In this second case, the client reads one entry of a list, designated by
-a predicate in the path: the NTP server "tic.nrc.ca" of ietf-system. The
-list ntp/server (SID 1756) has the key name. The SIDs of ietf-system
-are those assigned in {{I-D.ietf-core-comi}}: name is SID 1759, prefer
-is SID 1760, udp is SID 1761, and address is SID 1762. The values are
-illustrative.
-
-### Textual Form of CORECONF {#pred-textual}
-
-CORECONF does not designate the data with a URI. For this textual form,
-this document appends to the path of the datastore, "/c", the path of
-the data with predicates, written `[key='value']` as in the
-instance-identifiers of {{Section 6.11 of RFC7951}}. Unlike the RESTCONF
-form, the predicates name the keys. The square brackets are
-percent-encoded in the request {{RFC3986}}; the figure shows them
-decoded for readability ({{fig-pred-text}}).
-
-~~~~
- Device   Gateway    HTTP
-                    client
-   |        |        |
-   |        |<-------|  GET /c/ietf-system:system/ntp/
-   |        |        |    server[name='tic.nrc.ca'] HTTP/1.1
-   |        |        |  Host: device.example.com.gw.example.net
-   |        |        |  Accept: application/yang-data+json
-   |        |        |
-   |        |        |  [ Gateway only: finds 1756 and the type
-   |        |        |    of its key in the SID file of 1700 ]
-   |  26 B  |        |
-   |<-------|        |    FETCH /c
-   |        |        |    Content-Format: TBD2
-   |        |        |    [1756, "tic.nrc.ca"]  / server /
-   |  46 B  |        |
-   |------->|        |    2.05 Content
-   |        |        |    Content-Format: TBD3
-   |        |        |    {1756 : {3 : "tic.nrc.ca",  / name /
-   |        |        |             4 : true,          / prefer /
-   |        |        |             5 : {1 :           / udp /
-   |        |        |               "132.246.11.231"}}}
-   |        |        |
-   |        |------->|  HTTP/1.1 200 OK
-   |        |        |  Content-Type: application/yang-data+json
-   |        |        |
-   |        |        |  {"ietf-system:server": [{
-   |        |        |    "name": "tic.nrc.ca",
-   |        |        |    "prefer": true,
-   |        |        |    "udp": {"address": "132.246.11.231"}}]}
-   |        |        |
-~~~~
-{: #fig-pred-text title="Reading a list entry: textual form of CORECONF"}
-
-The figure assumes that the gateway already has the list of modules of
-the device, which gives the entry-point SID of ietf-system from its
-name. A single request is sent on the constrained link: the SID of the
-list and the value of its key designate the entry, and no other data
-node has to be listed. The SID file needs the SID extensions
-{{I-D.toutain-core-sid-extension}}, which give the keys of the list and
-their types.
-
-### Full RESTCONF Client {#pred-restconf}
+## Reading a List Entry {#pred-restconf}
 
 The search for the root of the API and for "ietf-yang-library" is the
 same as in {{fig-ds-restconf}}. Only the path of the request, and the
@@ -1051,12 +1329,8 @@ exchange with the device, depend on the data ({{fig-pred-restconf}}).
    |        |<-------|  GET /restconf/data/ietf-system:system/
    |        |        |    ntp/server=tic.nrc.ca HTTP/1.1
    |        |        |
-   |  26 B  |        |
-   |<-------|        |    FETCH /c
-   |        |        |    [1756, "tic.nrc.ca"]
-   |  46 B  |        |
-   |------->|        |    2.05 Content
-   |        |        |    {1756 : {...}}
+   |<-------|        |    FETCH /c  [1756, "tic.nrc.ca"]
+   |------->|        |    2.05 Content  {1756 : {...}}
    |        |        |
    |        |------->|  HTTP/1.1 200 OK
    |        |        |  {"ietf-system:server": [{...}]}
@@ -1064,77 +1338,112 @@ exchange with the device, depend on the data ({{fig-pred-restconf}}).
 ~~~~
 {: #fig-pred-restconf title="Reading a list entry: full RESTCONF client"}
 
-### Cost on the Constrained Link {#pred-cost}
+# Proposals {#proposals}
 
-The request on the entry and its answer represent 72 bytes, in one round
-trip. When the gateway does not have the list of modules yet, it has to
-request it first ({{tbl-pred-cost}}). With blocks of 64 bytes, each
-message of the table fits in one block.
+This section gathers the proposals of this document: the evolutions of
+{{I-D.ietf-core-comi}} on the device side ({{comi-proposal}}), and the
+resources that the gateway builds on behalf of the device
+({{gateway-well-known}}).
 
-| Gateway state                       | Bytes | Round trips |
-|-------------------------------------|------:|------------:|
-| List of modules known               |    72 |           1 |
-| List from ietf-coreconf-well-known  |   116 |           2 |
-| List from the library, same modules |   147 |           2 |
-{: #tbl-pred-cost title="Cost of reading a list entry"}
+## Proposals for CORECONF {#comi-proposal}
 
-# Proposed Simplifications {#simplifications}
+This document proposes the following evolutions of the resource
+discovery of {{I-D.ietf-core-comi}}:
 
-## Resource Built by the Gateway {#gateway-well-known}
+* Remove the resource type "core.c.yl", since the constrained YANG
+  library on which it relies has expired ({{rt-yl}}).
 
-The gateway can build, on behalf of the device, the "/.well-known/core"
-resource defined in {{I-D.ietf-core-comi}}, from the information
-provided by "ietf-coreconf-well-known". A CORECONF client can then
-discover the resources of the device with the CoRE Link Format
-{{RFC6690}}, while the device itself only implements the compact list
-of its modules.
+* Keep the resource types "core.c.ds" and "core.c.dn", even if they do
+  not carry all the information needed for a client to access the
+  information inside the modules ({{rt-ds}}, {{rt-dn}}).
 
-The gateway builds the following links. The resource types
-"core.c.ds", "core.c.dn", and "core.c.yl", and the "ds" attribute, are
-defined in {{I-D.ietf-core-comi}}. The resource type "core.c.ym" and the
-"ep" attribute are new, and defined by this document.
+* Keep the resource type "core.c.es", which gives the paths of the event
+  streams, chosen by the implementer ({{rt-es}}).
 
-* The datastore resource (rt="core.c.ds", defined in
-  {{I-D.ietf-core-comi}}): the path is the one configured in the
-  gateway, "/c" by default, and the "ds" attribute is 1029, the SID of
-  the unified datastore.
+* A FETCH on the datastore resource without argument, that is without
+  any instance-identifier in its payload, should behave as a GET on the
+  datastore resource, and return the whole datastore. A client that
+  avoids GET to the device, such as the gateway, can then read the whole
+  datastore without knowing the SIDs of the top-level data nodes
+  ({{ds-textual}}).
 
-* The YANG modules (rt="core.c.ym", new in this document): one link for
-  each module of the list, described below.
+* Write a new document defining the resource type "core.c.dm" (YANG
+  data model), which can make the resource discovery more efficient
+  ({{rt-dm}}).
 
-* The data node resources (rt="core.c.dn", defined in
-  {{I-D.ietf-core-comi}}): for each module of the list, the gateway
-  takes the data nodes of its SID file, and builds the location of each
-  of them from its SID, encoded as specified in {{I-D.ietf-core-comi}}.
+### YANG Data Model Resources (core.c.dm) {#rt-dm}
 
-* The YANG library (rt="core.c.yl", defined in {{I-D.ietf-core-comi}}):
-  only when the list contains the entry-point SID of the YANG library
-  {{I-D.ietf-core-yang-library}}.
-
-The locations of the data nodes are built from their SIDs, as required
-by {{I-D.ietf-core-comi}}, and a client that receives them does not know
-which modules the device implements. The gateway therefore adds one
-link for each module. Its target is the datastore path followed by the
-name of the module and a colon, as in a path in the XPath style, for
-instance "/c/ietf-system:". The new resource type "core.c.ym" indicates
-that the target is a YANG module, and the new "ep" attribute gives its
-entry-point SID, as listed in "ietf-coreconf-well-known". The name is
-easy to read, but ambiguous ({{bootstrap}}); the entry-point SID is
-non-ambiguous, and leads the client to the YANG module and to the SID
-file, for instance through the DNS {{I-D.toutain-core-sid-encoding}}.
+The resource type "core.c.dm" gives one link for each YANG module
+implemented by the device. The target of the link is the datastore path
+followed by the name of the module and a colon, as in a path in the
+XPath style, for instance "/c/coreconf-m2m:". The new attribute "sid"
+gives its entry-point SID. The name is easy to read, but ambiguous
+({{sid-vs-names}}); the entry-point SID is non-ambiguous. From it, the
+client retrieves the YANG module and the SID file, and knows what it can
+request: the data nodes of the module, their SIDs, and the keys of the
+lists.
 
 ~~~~
-link-extension    = ( "ep" "=" sid )
+link-extension    = ( "sid" "=" sid )
                     ; entry-point SID of the module
 sid               = 1*DIGIT
 ~~~~
 
-In the following example, the device implements the two modules of
-the example of {{device-discovery}}: ietf-system (entry point 1700),
-whose SID file gives the data nodes boot-datetime (SID 1722) and
-current-datetime (SID 1723), and coreconf-m2m (entry point 62000), whose
-SID file gives, among others, the data nodes bootstrap (SID 62002),
-characteristics (SID 62011), and transducers (SID 62056).
+With the device of the examples, the links also include
+"ietf-coreconf-well-known", whose entry-point SID is TBD4-1
+({{device-discovery}}):
+
+~~~~
+GET /.well-known/core?rt=core.c.dm
+
+2.05 Content
+Content-Format: 40 (application/link-format)
+
+</c/ietf-coreconf-well-known:>;rt="core.c.dm";sid=TBD4-1,
+</c/ietf-system:>;rt="core.c.dm";sid=1700,
+</c/coreconf-m2m:>;rt="core.c.dm";sid=62000
+~~~~
+{: #fig-rt-dm title="Discovery of the YANG data models"}
+
+The gateway can build the same links on behalf of the device
+({{gateway-well-known}}).
+
+The client can learn the XPath of the data nodes and the keys of the
+lists from the YANG data model pointed out by the "sid" value.
+
+## Proposals for the Gateway {#gateway-well-known}
+
+The gateway can build, on behalf of the device, the "/.well-known/core"
+resource defined in {{I-D.ietf-core-comi}}, from the list of modules
+given by "ietf-coreconf-well-known". This resource targets a simple HTTP
+client ({{resource-discovery}}), while the device itself only
+implements the compact list of its modules. The gateway builds the
+following links:
+
+* The datastore resource (rt="core.c.ds"): the path is the one
+  configured in the gateway, "/c" by default, and the "ds" attribute is
+  1029, the SID of the unified datastore.
+
+* The YANG data models (rt="core.c.dm", {{rt-dm}}): one link for each
+  module of the list, and one for "ietf-coreconf-well-known" itself,
+  with the entry-point SID TBD4-1. The list does not contain this module
+  ({{device-discovery}}), but the device implements it, since it
+  answered the FETCH of TBD4. The links are those of {{fig-rt-dm}}.
+
+* The data node resources (rt="core.c.dn"): for each module of the
+  list, the gateway takes the data nodes of its SID file, and builds the
+  location of each of them from its SID, encoded as specified in
+  {{I-D.ietf-core-comi}}.
+
+* The event stream resource (rt="core.c.es"): the path is the one of
+  the event stream of the device, configured in the gateway, "/s" by
+  default.
+
+In the following example, the device implements ietf-system (entry
+point 1700), whose SID file gives the data nodes boot-datetime (SID
+1722) and current-datetime (SID 1723), and coreconf-m2m (entry point
+62000), whose SID file gives, among others, the data nodes bootstrap
+(SID 62002), characteristics (SID 62011), and transducers (SID 62056).
 
 ~~~~
 GET /.well-known/core?rt=core.c.ds
@@ -1143,14 +1452,6 @@ GET /.well-known/core?rt=core.c.ds
 Content-Format: 40 (application/link-format)
 
 </c>;rt="core.c.ds";ds=1029
-
-GET /.well-known/core?rt=core.c.ym
-
-2.05 Content
-Content-Format: 40 (application/link-format)
-
-</c/ietf-system:>;rt="core.c.ym";ep=1700,
-</c/coreconf-m2m:>;rt="core.c.ym";ep=62000
 
 GET /.well-known/core?rt=core.c.dn
 
@@ -1166,55 +1467,14 @@ Content-Format: 40 (application/link-format)
 ...
 </c/PJo>;rt="core.c.dn",
 ...
-~~~~
 
-## Fetching a Whole Module {#fetch-module}
-
-This document extends the FETCH of {{I-D.ietf-core-comi}}: the
-entry-point SID of a module may be used as an identifier, and then
-designates all the data of this module. The client can thus read a
-module with the only SID that the list of modules gives, without knowing
-its data nodes.
-
-The answer is a map with the entry-point SID as key. Its value is a map
-of the top-level data nodes of the module which have a value, whose keys
-are the deltas from the entry-point SID {{RFC9254}}. Remote procedure
-calls and notifications are not data nodes, and are not returned. The
-data nodes that the module adds to the tree of another module with an
-"augment" statement are returned with this other module.
-
-In the following example, the device of {{device-discovery}} returns the
-module coreconf-m2m, whose data nodes bootstrap, characteristics, and
-transducers have the SIDs 62002, 62011, and 62056.
-
-~~~~
-FETCH /c
-Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
-
-62000                  / coreconf-m2m (entry point) /
+GET /.well-known/core?rt=core.c.es
 
 2.05 Content
-Content-Format: TBD3 (application/yang-instances+cbor-seq)
+Content-Format: 40 (application/link-format)
 
-{
-  62000 : {            / coreconf-m2m /
-     2 : { ... },      / bootstrap (SID 62002) /
-    11 : { ... },      / characteristics (SID 62011) /
-    56 : { ... }       / transducers (SID 62056) /
-  }
-}
+</s>;rt="core.c.es"
 ~~~~
-{: #fig-fetch-module title="Reading a whole module"}
-
-The gateway then reads the whole device with the list of modules and a
-single FETCH listing their entry-point SIDs (1700 and 62000 in the
-example). It only uses what the device gave: the SID and YANG files are
-needed afterwards, to translate the SIDs into names.
-
-A device which does not implement this extension returns the CBOR value
-undefined for the entry-point SID, as for any identifier that it does
-not support {{I-D.ietf-core-comi}}. The gateway then lists the top-level
-data nodes, as in {{scenarios}}.
 
 # YANG Module for the Well-Known List of Modules {#well-known-module}
 
@@ -1224,11 +1484,12 @@ The tree diagram of the module is:
 module: ietf-coreconf-well-known
   +--ro module* [entry-point]
      +--ro entry-point    sid:sid
-     +--ro revision?      compact-revision
+     +--ro feature*       sid:sid
+     +--ro revision?      revision-identifier
 ~~~~
 
 ~~~~ yang
-<CODE BEGINS> file "ietf-coreconf-well-known@2026-11-26.yang"
+<CODE BEGINS> file "ietf-coreconf-well-known@2026-12-04.yang"
 module ietf-coreconf-well-known {
   yang-version 1.1;
   namespace "urn:ietf:params:xml:ns:yang:ietf-coreconf-well-known";
@@ -1252,23 +1513,23 @@ module ietf-coreconf-well-known {
      is well-known, so that a client can retrieve it without any
      prior knowledge of the device.";
 
-  revision 2026-11-26 {
+  revision 2026-12-04 {
     description
       "Initial revision.";
     reference "draft-imtguy-core-restconf-coreconf-gateway";
   }
 
-  typedef compact-revision {
-    type union {
-      type uint32 {
-        range "10000101..99991231";
-      }
-      type sid:revision-identifier;
+  typedef revision-identifier {
+    type binary {
+      length "4";
     }
     description
-      "Revision of a module, either as an integer made of the
-       year, the month, and the day of the revision date
-       (YYYYMMDD), or as the revision date string (YYYY-MM-DD).";
+      "Revision date encoded as a binary string, each nibble
+       representing a digit of the revision date. For example,
+       revision 2018-09-21 is encoded as 0x20 0x18 0x09 0x21.";
+    reference
+      "draft-ietf-core-yang-library: Constrained YANG Module
+       Library";
   }
 
   list module {
@@ -1282,8 +1543,15 @@ module ietf-coreconf-well-known {
         "Entry-point SID of the module, that is the SID assigned
          to the module itself.";
     }
+    leaf-list feature {
+      type sid:sid;
+      description
+        "SID of a feature of the module supported by the device.
+         When no feature is listed, the device supports none of
+         the features of the module.";
+    }
     leaf revision {
-      type compact-revision;
+      type revision-identifier;
       description
         "Revision of the module implemented by the device. When
          absent, the client uses the latest SID file of the
@@ -1301,10 +1569,10 @@ module ietf-coreconf-well-known {
 
 This document requests IANA to:
 
-* register the resource type "core.c.ym" (YANG module) in the
+* register the resource type "core.c.dm" (YANG data model) in the
   "Resource Type (rt=) Link Target Attribute Values" registry
   {{RFC6690}};
-* register the "ep" attribute in the "Target Attributes" registry
+* register the "sid" attribute in the "Target Attributes" registry
   {{RFC9423}};
 * register the namespace
   "urn:ietf:params:xml:ns:yang:ietf-coreconf-well-known" in the "IETF
@@ -1323,14 +1591,156 @@ The Content-Formats TBD2 and TBD3 are those of
 # Changes {#changes}
 
 * Initial version.
-* {{example}}: the path formats and the examples are in a single section,
-  "Path Formats and Examples": the RESTCONF format ({{path-restconf}})
-  gives the GET, the "fields", the PUT, and the DELETE examples, then the
-  XPath format ({{path-xpath}}), and the notifications. The SIDs of
-  ietf-system used by the scenario of {{case-predicate}} are given in
-  that scenario.
-* {{example}}: the examples "URI with a predicate" and "Node below a list
-  entry" on the NTP servers of ietf-system were removed, since
+* {{architecture}}: the device can also be designated otherwise than by
+  the host name, for instance by its name in the path of the URI,
+  without impact on the rest of the document. {{bootstrap}} refers to
+  {{architecture}} for the addressed device.
+* {{bootstrap}}: new section "Universal SIDs and Local Names"
+  ({{sid-vs-names}}): the RESTCONF identifiers (module and node names
+  in the path or in the JSON member names) are only meaningful within a
+  server, while a SID is universal. The gateway therefore first queries
+  the device to learn the SIDs that it implements, which then convert
+  the RESTCONF identifiers. The paragraphs on the ambiguity of the
+  module names, in {{bootstrap}} and in "SID File Retrieval", are merged
+  into it. A SID leads to the YANG data model or to the SID file through
+  the DNS or any kind of repository, while the SID file cannot be found
+  from a RESTCONF identifier without a risk of ambiguity.
+* {{bootstrap}}: new section "Constrained YANG Library"
+  ({{constrained-yang-library}}), presenting the expired proposal
+  {{I-D.ietf-core-yang-library}} before "ietf-coreconf-well-known",
+  whose section is renamed "Well-Known List of Modules"
+  ({{device-discovery}}). {{rt-yl}} refers to it.
+* {{constrained-yang-library}}: added the YANG tree of the constrained
+  YANG library with the SIDs assumed by this document, from 2350 (entry
+  point), the container yang-library getting 2351 as assumed by
+  {{I-D.ietf-core-comi}}. The deltas of the first exchange with the
+  library are those of these
+  SIDs, and no longer illustrative.
+* {{constrained-yang-library}}: explains why the library carries more
+  than the gateway needs (NMDA structure {{RFC8342}} with datastores,
+  schemas, and module sets, import-only modules, submodules, features,
+  deviations, and checksum for the cache of the clients), and that it
+  makes the implementation in the device more complex.
+* {{device-discovery}}: "ietf-coreconf-well-known" is presented first as
+  an attempt to have a minimal directory indicating the modules present
+  on the device. Added its YANG tree with the SIDs: TBD4 is the SID of
+  the list "module", requested by the gateway to get the modules, the
+  entry point of the module being TBD4-1 and the leaves TBD4+1 and
+  TBD4+2.
+* {{device-discovery}}, {{gateway-well-known}}: the paragraph on the
+  difficulty of putting "/.well-known/core" on a constrained device is
+  moved to the construction of "/.well-known/core" by the gateway. It
+  now states that none of the resource types lists the YANG modules,
+  instead of saying that they are identified by their names.
+* {{device-discovery}}, {{well-known-module}}: the revision of a module
+  has a single type, aligned on the constrained YANG library: a binary
+  string of 4 bytes, each nibble representing a digit of the revision
+  date (e.g., h'20140806'). The union of an integer and of a string is
+  removed. The module revision is 2026-12-04.
+* {{device-discovery}}: the list does not need to contain
+  "ietf-coreconf-well-known" itself, since a device that answers the
+  FETCH of TBD4 implements it, and a device that does not implement it
+  returns the CBOR undefined value.
+* {{bootstrap}}: the section "SID File Retrieval" is removed, the
+  document not focusing on the way the SID files are found; the
+  architecture ({{architecture}}) only states that they are stored in
+  the gateway or discovered with the DNS. The section {{bootstrap}} is
+  renamed "Bootstrap".
+* {{gateway-well-known}}: the "/.well-known/core" built by the gateway
+  targets a simple HTTP client, such as one using the XPath format; a
+  RESTCONF client uses another format, "/.well-known/host-meta" and
+  "ietf-yang-library", built from the same list of modules.
+* {{resource-discovery}}: the section states at its beginning that the
+  resource discovery with "/.well-known/core" does not concern RESTCONF,
+  whose clients use "/.well-known/host-meta" and "ietf-yang-library".
+* {{rt-ds}}: the paragraph on the FETCH starts from the wish to avoid
+  implementing GET in the device, and the client finds the top-level
+  containers of the modules in the .sid and .yang files retrieved.
+* {{rt-yl}}: insists on the fact that the constrained YANG library, on
+  which the resource type "core.c.yl" relies, has expired, and that no
+  SID has been allocated to it.
+* {{rt-dn}}: explains that the device answers with one link for each
+  data node that can be requested, whose target is the SID written in
+  base64url {{RFC4648}}, which is not readable, and that the link gives
+  no idea of the keys to use to access the node. The explanation is
+  given at the beginning of the section, before the exchange. The
+  answer for the device of the examples has 128 links: it is large and
+  brings little.
+* {{comi-proposal}}: new section proposing changes to the resource
+  discovery of {{I-D.ietf-core-comi}}: remove "core.c.yl", since the
+  constrained YANG library has expired, keep "core.c.ds" and
+  "core.c.dn", and write a new document defining "core.c.dm", with one
+  link per YANG module and the "sid" attribute giving its entry-point
+  SID, to make the resource discovery more efficient. The new resource
+  type is only listed in the proposal, and explained in its own section
+  ({{rt-dm}}). The target of a "core.c.dm" link is the module name
+  followed by a colon (e.g., "/c/coreconf-m2m:"), on the device as on
+  the gateway. The links include "ietf-coreconf-well-known", with its
+  entry-point SID TBD4-1; the gateway adds it, although the list of
+  modules does not contain it. The client learns the XPath of the data
+  nodes and the keys of the lists from the YANG data model pointed out
+  by the "sid" value.
+* {{scen-http}}: the scenarios are organized by gateway: a simple HTTP
+  gateway ({{scen-http}}) and a RESTCONF gateway ({{scen-restconf}}),
+  each reading the datastore and a list entry. The constrained YANG
+  library and the costs on the constrained link are common to both.
+* {{scen-http}}, {{device-discovery}}: when a request arrives for a
+  device unknown to the gateway, the first step of the gateway is to
+  request the list of modules (TBD4), to understand the XPath of the
+  requests, whatever the request. In the figures, this FETCH moves to
+  the first request of the client ("/.well-known/core" or
+  "/.well-known/host-meta"), and the GET on the data is converted into a
+  single FETCH, since we want to avoid GET to the device.
+* {{comi-proposal}}: a FETCH on "/c" without argument should behave as
+  a GET on "/c", and return the whole datastore.
+* {{pred-textual}}: more complete exchange with the simple HTTP gateway:
+  the client discovers the YANG data models with "core.c.dm", retrieves
+  the YANG module of ietf-system, and reads the leaf address of the NTP
+  server "tic.nrc.ca". The exchange starts from scratch: the gateway
+  requests the list of modules of the device when the discovery
+  arrives.
+* {{write-textual}}, {{notif-textual}}: new examples with the simple
+  HTTP gateway: a PUT on a leaf, converted into an iPATCH, and the
+  notification sensor-alert of coreconf-m2m, received as Server-Sent
+  Events without the "ietf-restconf:notification" container.
+  The first response of the device, which establishes the
+  subscription, is empty; the notification comes in a following
+  response.
+* {{ds-restconf}}: details how the gateway builds "ietf-yang-library"
+  from "ietf-coreconf-well-known": the revision selects the SID file and
+  the YANG module, which give the name, the namespace, the submodules,
+  and the import-only modules; the other parameters take default
+  values (single module set and schema, all the features, no
+  deviation).
+* {{device-discovery}}, {{well-known-module}}: each entry of the list
+  of modules has an optional leaf-list "feature" giving the SIDs of the
+  features supported by the device, since the gateway cannot learn them
+  otherwise: a FETCH returns the CBOR undefined value both for an
+  unsupported and for a non-instantiated node. The leaf "revision"
+  becomes TBD4+3. The examples list the feature ntp of ietf-system, and
+  the sizes and costs are updated. {{ds-restconf}}: the features of
+  "ietf-yang-library" come from this list.
+* {{ds-restconf}}: the figure is split in two: the search for the root
+  of the API and the YANG library ({{fig-ds-restconf-yl}}), then the
+  reading of the datastore ({{fig-ds-restconf}}). The YANG library
+  built by the gateway is detailed ({{fig-ds-restconf-yl-json}}), with
+  the origin of each of its parameters.
+* {{gateway-well-known}}, {{iana-considerations}}: the resource type
+  "core.c.ym" is renamed "core.c.dm", and the attribute "ep" is renamed
+  "sid". The gateway no longer builds the "core.c.yl" link.
+* {{rt-es}}: added an introduction on the event streams, whose paths are
+  chosen by the implementer, which makes the discovery with "core.c.es"
+  useful. {{comi-proposal}} keeps "core.c.es". The subscription uses a
+  GET or a FETCH with the Observe option, the latter being specified in
+  {{Section 2.4 of RFC8132}}.
+* {{example}}: the path formats and the examples are in a single
+  section, "Path Formats and Examples": the RESTCONF format
+  ({{path-restconf}}) gives the GET, the "fields", the PUT, and the
+  DELETE examples, then the XPath format ({{path-xpath}}), and the
+  notifications. The SIDs of ietf-system used by the scenario of
+  {{pred-textual}} are given in that scenario.
+* {{example}}: the examples "URI with a predicate" and "Node below a
+  list entry" on the NTP servers of ietf-system were removed, since
   {{example}} covers them; the PUT and DELETE examples now use the
   authorized key of the module example-system, with the composite key of
   the list user.
@@ -1345,9 +1755,9 @@ The Content-Formats TBD2 and TBD3 are those of
 * {{example}}: the column of the SIDs in {{fig-tree-auth}} has the
   heading "SID".
 * {{example}}: the module of the example, ietf-system with firstname
-  added to the list user and to its key, is renamed example-system, since
-  it is no longer ietf-system; its SIDs are assumed from 61000, and are
-  given at the left of the YANG tree ({{fig-tree-auth}}).
+  added to the list user and to its key, is renamed example-system,
+  since it is no longer ietf-system; its SIDs are assumed from 61000,
+  and are given at the left of the YANG tree ({{fig-tree-auth}}).
 * {{example}}: the SID of each node is given at the right of the
   YANG tree of the example ({{fig-tree-auth}}).
 * {{example}}: the YANG tree diagram of the part of ietf-system used
@@ -1357,11 +1767,11 @@ The Content-Formats TBD2 and TBD3 are those of
   example, which designates the single leaf algorithm, converted into a
   FETCH with one instance-identifier; the XPath format only has a URI
   path, without query string.
-* {{example}}: the example uses a list user whose key has two
-  leaves, name ("the sponge") and firstname ("bob"), the module being
-  modified as in {{Section 6.13.1 of RFC9254}}; the keys are separated by
-  a comma in the RESTCONF format, and given by one predicate per leaf in
-  the XPath format.
+* {{example}}: the example uses a list user whose key has two leaves,
+  name ("the sponge") and firstname ("bob"), the module being modified
+  as in {{Section 6.13.1 of RFC9254}}; the keys are separated by a comma
+  in the RESTCONF format, and given by one predicate per leaf in the
+  XPath format.
 * {{example}}: new section with two subsections, the RESTCONF
   format ({{path-restconf}}) and the XPath format ({{path-xpath}}), both
   giving the example of the nested lists with the "fields" query
@@ -1376,28 +1786,28 @@ The Content-Formats TBD2 and TBD3 are those of
   device only implements FETCH and iPATCH, without GET; since a FETCH
   contains at least one SID, there is no equivalent of "GET /c", which
   retrieves the whole datastore.
-* {{introduction}}: the last paragraph states that the document describes
-  how a CORECONF interface interacts with HTTP, either with a web
-  browser, through pages in HTML, or with a RESTCONF client.
+* {{introduction}}: the last paragraph states that the document
+  describes how a CORECONF interface interacts with HTTP, either with a
+  web browser, through pages in HTML, or with a RESTCONF client.
 * {{architecture}}, {{bootstrap}}, {{pred-textual}}: a RESTCONF path
   gives the keys after "=", while the textual form of CORECONF uses
   predicates.
-* {{scenarios}}: one subsection for each case; new case reading a list
-  entry designated by a predicate ({{case-predicate}}).
-* {{scenarios}}: the two scenarios are in a first-level section, with
+* {{scen-http}}: one subsection for each case; new case reading a list
+  entry designated by a predicate ({{pred-textual}}).
+* {{scen-http}}: the two scenarios are in a first-level section, with
   the two hypotheses on the device, followed by a section for the
-  proposed simplifications ({{simplifications}}); the figures
+  proposed simplifications; the figures
   show that the gateway reads the SID and YANG files to find the
   top-level data nodes to request.
-* {{fetch-module}}: new, a FETCH of the entry-point SID of a module
-  returns all its data.
-* {{sid-file-retrieval}}: the gateway also needs the YANG modules, for
+* "Fetching a Whole Module": new, a FETCH of the entry-point SID of a
+  module returns all its data.
+* "SID File Retrieval": the gateway also needs the YANG modules, for
   their XML namespace; the YANG module and the SID file are linked to
   the entry-point SID of the module, since a module name is not
   guaranteed to be unique.
-* {{device-discovery}}, {{resource-discovery}}: the examples use a device
-  implementing ietf-system and coreconf-m2m, instead of the module
-  example-port.
+* {{device-discovery}}, {{resource-discovery}}: the examples use a
+  device implementing ietf-system and coreconf-m2m, instead of the
+  module example-port.
 * {{resource-discovery}}: new subsection {{comi-discovery}} summarizing
   the discovery defined in {{I-D.ietf-core-comi}}, with one figure and
   one explanation for each resource type ({{rt-ds}}, {{rt-yl}},
@@ -1413,12 +1823,13 @@ The Content-Formats TBD2 and TBD3 are those of
   YANG library is only read when the features or deviations are
   needed.
 * {{notifications}}: the content of each message is written next to its
-  arrow in the time sequence diagram, which replaces the figure detailing
-  the messages.
+  arrow in the time sequence diagram, which replaces the figure
+  detailing the messages.
 * {{notifications}}: the example is shown as a time sequence diagram
   between the device, on the left, the gateway, and the RESTCONF client
-  ({{fig-notif-seq}}), the text of each message being under its arrow, with numbered messages detailed in
-  a separate figure, instead of a list of labeled messages.
+  ({{fig-notif-seq}}), the text of each message being under its arrow,
+  with numbered messages detailed in a separate figure, instead of a
+  list of labeled messages.
 * {{notifications}}: aligned on {{RFC8040}}: one stream per notification
   of the device, listed in "ietf-restconf-monitoring", with the location
   "/s/" followed by the path of the notification; the data of each event
@@ -1450,17 +1861,17 @@ The Content-Formats TBD2 and TBD3 are those of
   with its SID. The "filter" query parameter is kept for the other
   cases.
 * {{notifications}}: new example of notifications: a RESTCONF GET on a
-  stream with Server-Sent Events is converted into a CoAP Observe of
-  the event stream of the device, each CORECONF notification into an
-  event with an "eventTime" set by the gateway, and a "filter" designating
+  stream with Server-Sent Events is converted into a CoAP Observe of the
+  event stream of the device, each CORECONF notification into an event
+  with an "eventTime" set by the gateway, and a "filter" designating
   notifications into a FETCH with their SIDs.
 * {{device-discovery}}, {{resource-discovery}}: the second module of the
   examples is renamed example-port, the module of the notification
   example of {{I-D.ietf-core-comi}}, whose SIDs are in its range.
-* {{resource-discovery}}: the text states explicitly which resource types
-  and attributes are defined in {{I-D.ietf-core-comi}} ("core.c.ds",
-  "core.c.dn", "core.c.yl", "ds") and which are new in this document
-  ("core.c.ym", "ep").
+* {{resource-discovery}}: the text states explicitly which resource
+  types and attributes are defined in {{I-D.ietf-core-comi}}
+  ("core.c.ds", "core.c.dn", "core.c.yl", "ds") and which are new in
+  this document ("core.c.ym", "ep").
 * {{resource-discovery}}: the "ep" attribute is no longer added to each
   data node link; the gateway adds instead one link for each module,
   whose target is the datastore path followed by the module name and a
@@ -1469,8 +1880,8 @@ The Content-Formats TBD2 and TBD3 are those of
 * {{device-discovery}}, {{resource-discovery}}: the second module of the
   examples is named other-module, and the "/.well-known/core" example
   shows the data nodes of both modules, with their "ep" attribute.
-* {{resource-discovery}}: the location of a data node stays built from its
-  SID, as required by {{I-D.ietf-core-comi}}, and the optional "ep"
+* {{resource-discovery}}: the location of a data node stays built from
+  its SID, as required by {{I-D.ietf-core-comi}}, and the optional "ep"
   attribute gives the entry-point SID of its module, which is
   non-ambiguous, unlike a path in the XPath style.
 * {{resource-discovery}}: new section, the gateway builds the
@@ -1481,7 +1892,7 @@ The Content-Formats TBD2 and TBD3 are those of
   entry-point SID and an optional revision, a union of an integer
   (YYYYMMDD) and of the revision date string, to stay compact. Without
   revision, the gateway uses the latest SID file of the module.
-* {{sid-file-retrieval}}: the local SID files are selected with the
+* "SID File Retrieval": the local SID files are selected with the
   entry-point SID of the module, which is also the starting point of the
   DNS discovery.
 * {{iana-considerations}}: namespace, module name, and SID range of
@@ -1490,6 +1901,24 @@ The Content-Formats TBD2 and TBD3 are those of
   style is ambiguous, since the "ietf-" prefix of a module name does not
   always point to an official YANG data model, while a SID is
   non-ambiguous and leads to the YANG data model or to the SID file.
+* {{scen-http}}: the sections on the constrained YANG library and on the
+  costs on the constrained link are removed. The RESTCONF examples
+  ({{scen-restconf}}) only summarize the CoAP messages, detailed with
+  the simple HTTP gateway. {{constrained-yang-library}} gives the sizes
+  of the answers of the library and of the list of modules.
+* {{proposals}}: the proposal for CORECONF and the proposed
+  simplifications are gathered in a single section at the end:
+  proposals for CORECONF ({{comi-proposal}}), with the definition of
+  "core.c.dm", and proposals for the gateway ({{gateway-well-known}}),
+  which no longer repeat the definition of "core.c.dm" nor the context
+  of the resource discovery. The gateway also builds the "core.c.es"
+  link. The section "Fetching a Whole Module" is removed: the FETCH
+  without argument on "/c" is kept.
+* {{scen-http}}, {{scen-restconf}}: the section "Scenarios" is split
+  into two first-level sections, "Scenarios for a Simple HTTP Client"
+  and "Scenarios for a RESTCONF Client". The common hypotheses (device,
+  conventions of the figures, sizes, SIDs of ietf-system) are given in
+  the first one.
 
 # Acknowledgments {#acknowledgments}
 {:numbered="false"}
