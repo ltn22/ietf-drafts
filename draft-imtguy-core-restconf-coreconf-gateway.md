@@ -129,19 +129,21 @@ record for "*.gw.example.net" points all these names to the gateway,
 which then reaches the device with CoAP at the address of
 "device.example.com".
 
-## Path Formats {#path-formats}
+## Path Formats and Examples {#example}
 
 The gateway accepts two formats of path to designate the data: the
 RESTCONF format, and a format in the XPath style. In both, the path is
 made of YANG identifiers, and the gateway converts it into the same
 CORECONF request, which uses the CBOR representation.
 
-The example uses the module example-system, derived from ietf-system
+The examples use the module example-system, derived from ietf-system
 {{RFC7317}} by adding the leaf firstname to the list user and to its
 key. Since it is no longer ietf-system, the module has another name, and
 its SIDs are assumed, starting from 61000. {{fig-tree-auth}} gives the
 YANG tree diagram {{RFC8340}} of the part of the module used by the
-example, with the SID of each node at the left of the tree.
+examples, with the SID of each node at the left of the tree. The gateway
+finds these SIDs, the keys of the lists, and the types of the keys in
+the SID file with the SID extensions.
 
 ~~~~
   SID
@@ -160,13 +162,12 @@ example, with the SID of each node at the left of the tree.
 ~~~~
 {: #fig-tree-auth title="YANG tree of the module example-system, with the SIDs"}
 
-In the following example, the path designates the leaf algorithm of the
-authorized key "admin" of the user whose name is "the sponge" and whose
-first name is "bob". It crosses two lists: the list user has a key made
-of two leaves, name and firstname, in this order, and the list
-authorized-key has the key name. The gateway converts the path into a
-FETCH carrying one instance-identifier, made of the SID of the leaf
-followed by the keys of the lists crossed by the path, from the
+The examples designate the authorized key "admin" of the user whose
+name is "the sponge" and whose first name is "bob". The path crosses two
+lists: the list user has a key made of two leaves, name and firstname,
+in this order, and the list authorized-key has the key name. The gateway
+converts the path into an instance-identifier, made of the SID of the
+target followed by the keys of the lists crossed by the path, from the
 outermost to the innermost, and in the order of the key statement within
 a list ({{Section 6.13.1 of RFC9254}}). The line breaks inside the paths
 are only added for readability.
@@ -177,6 +178,9 @@ The RESTCONF requests designate the data with a URI path made of YANG
 identifiers, the keys of a list entry following the "=" character,
 separated by commas when the key has several leaves
 ({{Section 3.5.3 of RFC8040}}), and carry the data in JSON or XML.
+
+A GET on the leaf algorithm is converted into a FETCH carrying its
+instance-identifier.
 
 ~~~~
 GET /restconf/data/example-system:system/authentication/
@@ -216,50 +220,6 @@ CBOR: 84 19 ee 52 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
       84 19 ee 53 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
       65 61 64 6d 69 6e
 ~~~~
-
-### XPath Format {#path-xpath}
-
-In the XPath format, the request only has a URI path: the path of the
-data follows the path of the datastore, "/c", and each list entry is
-designated by a predicate for each leaf of its key, written
-`[key='value']` as in the instance-identifiers of
-{{Section 6.11 of RFC7951}} ({{pred-textual}}). The square brackets are
-percent-encoded in the request {{RFC3986}}; they are shown decoded for
-readability.
-
-This format cannot be used by a RESTCONF client, but a simple HTTP
-client can use it. It is easily distinguished from the RESTCONF format:
-its path starts with "/c", and not with the root of the RESTCONF API
-("/restconf"), so that there is no ambiguity for the gateway.
-
-~~~~
-GET /c/example-system:system/authentication/
-    user[name='the sponge'][firstname='bob']/
-    authorized-key[name='admin']/algorithm
-
-FETCH /c
-Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
-
-[61010, "the sponge", "bob", "admin"]  / algorithm (SID 61010) /
-
-CBOR: 84 19 ee 52 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
-      65 61 64 6d 69 6e
-~~~~
-
-## Example {#example}
-
-The editing examples use the module example-system of {{path-formats}},
-with the SIDs of {{fig-tree-auth}}. The other examples use the module
-ietf-system {{RFC7317}}, with the SIDs assigned in
-{{I-D.ietf-core-comi}}: system-state/clock/current-datetime is SID 1723,
-ntp/server (a list keyed by name) is SID 1756, name is SID 1759, prefer
-is SID 1760, udp is SID 1761 and address is SID 1762. The gateway finds
-these SIDs, the keys of the lists, and the types of the keys in the SID
-file with the SID extensions. The YANG identifiers of the RESTCONF path
-are replaced by SIDs, and each predicate value is converted into CBOR
-according to the type of the key.
-
-### Editing a list entry
 
 For a request that carries data, the JSON body is converted into CBOR.
 The target, with the keys of the lists crossed by its path, is the key
@@ -309,6 +269,35 @@ Content-Format: TBD3 (application/yang-instances+cbor-seq)
 
 CBOR: a1 84 19 ee 50 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f
       62 65 61 64 6d 69 6e f7
+~~~~
+
+### XPath Format {#path-xpath}
+
+In the XPath format, the request only has a URI path: the path of the
+data follows the path of the datastore, "/c", and each list entry is
+designated by a predicate for each leaf of its key, written
+`[key='value']` as in the instance-identifiers of
+{{Section 6.11 of RFC7951}} ({{pred-textual}}). The square brackets are
+percent-encoded in the request {{RFC3986}}; they are shown decoded for
+readability.
+
+This format cannot be used by a RESTCONF client, but a simple HTTP
+client can use it. It is easily distinguished from the RESTCONF format:
+its path starts with "/c", and not with the root of the RESTCONF API
+("/restconf"), so that there is no ambiguity for the gateway.
+
+~~~~
+GET /c/example-system:system/authentication/
+    user[name='the sponge'][firstname='bob']/
+    authorized-key[name='admin']/algorithm
+
+FETCH /c
+Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
+
+[61010, "the sponge", "bob", "admin"]  / algorithm (SID 61010) /
+
+CBOR: 84 19 ee 52 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
+      65 61 64 6d 69 6e
 ~~~~
 
 ### Notifications {#notifications}
@@ -992,8 +981,10 @@ block-wise transfer and with blocks of 64 bytes {{RFC7959}}.
 
 In this second case, the client reads one entry of a list, designated by
 a predicate in the path: the NTP server "tic.nrc.ca" of ietf-system. The
-list ntp/server (SID 1756) has the key name; the other SIDs are those of
-{{example}}. The values are illustrative.
+list ntp/server (SID 1756) has the key name. The SIDs of ietf-system
+are those assigned in {{I-D.ietf-core-comi}}: name is SID 1759, prefer
+is SID 1760, udp is SID 1761, and address is SID 1762. The values are
+illustrative.
 
 ### Textual Form of CORECONF {#pred-textual}
 
@@ -1332,9 +1323,15 @@ The Content-Formats TBD2 and TBD3 are those of
 # Changes {#changes}
 
 * Initial version.
+* {{example}}: the path formats and the examples are in a single section,
+  "Path Formats and Examples": the RESTCONF format ({{path-restconf}})
+  gives the GET, the "fields", the PUT, and the DELETE examples, then the
+  XPath format ({{path-xpath}}), and the notifications. The SIDs of
+  ietf-system used by the scenario of {{case-predicate}} are given in
+  that scenario.
 * {{example}}: the examples "URI with a predicate" and "Node below a list
   entry" on the NTP servers of ietf-system were removed, since
-  {{path-formats}} covers them; the PUT and DELETE examples now use the
+  {{example}} covers them; the PUT and DELETE examples now use the
   authorized key of the module example-system, with the composite key of
   the list user.
 * {{example}}: the "Simple URI" example was removed.
@@ -1345,27 +1342,27 @@ The Content-Formats TBD2 and TBD3 are those of
 * {{path-restconf}}: second example, with the "fields" query parameter
   selecting two leaves of the list entry, converted into a FETCH with
   two instance-identifiers.
-* {{path-formats}}: the column of the SIDs in {{fig-tree-auth}} has the
+* {{example}}: the column of the SIDs in {{fig-tree-auth}} has the
   heading "SID".
-* {{path-formats}}: the module of the example, ietf-system with firstname
+* {{example}}: the module of the example, ietf-system with firstname
   added to the list user and to its key, is renamed example-system, since
   it is no longer ietf-system; its SIDs are assumed from 61000, and are
   given at the left of the YANG tree ({{fig-tree-auth}}).
-* {{path-formats}}: the SID of each node is given at the right of the
+* {{example}}: the SID of each node is given at the right of the
   YANG tree of the example ({{fig-tree-auth}}).
-* {{path-formats}}: the YANG tree diagram of the part of ietf-system used
+* {{example}}: the YANG tree diagram of the part of ietf-system used
   by the example, with firstname added to the list user and to its key,
   is given at the head of the example ({{fig-tree-auth}}).
-* {{path-formats}}: the "fields" query parameter is removed from the
+* {{example}}: the "fields" query parameter is removed from the
   example, which designates the single leaf algorithm, converted into a
   FETCH with one instance-identifier; the XPath format only has a URI
   path, without query string.
-* {{path-formats}}: the example uses a list user whose key has two
+* {{example}}: the example uses a list user whose key has two
   leaves, name ("the sponge") and firstname ("bob"), the module being
   modified as in {{Section 6.13.1 of RFC9254}}; the keys are separated by
   a comma in the RESTCONF format, and given by one predicate per leaf in
   the XPath format.
-* {{path-formats}}: new section with two subsections, the RESTCONF
+* {{example}}: new section with two subsections, the RESTCONF
   format ({{path-restconf}}) and the XPath format ({{path-xpath}}), both
   giving the example of the nested lists with the "fields" query
   parameter, converted into the same FETCH; the paragraph on the
