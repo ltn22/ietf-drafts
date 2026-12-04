@@ -49,6 +49,7 @@ normative:
   RFC9595:
 
 informative:
+  RFC8340:
   RFC3986:
   RFC7951:
   RFC8525:
@@ -87,11 +88,11 @@ manipulate SIDs and CBOR, they do not include SIDs in the URI, and they
 do not know the compact datastore organization. Integrating constrained
 devices in such an environment would require each tool to be extended.
 
-This document describes a gateway that makes a CORECONF device look like
-a RESTCONF server. The gateway receives RESTCONF requests, converts them
-into CORECONF requests, and converts the answers back, so that the
-constrained devices can be managed with the existing RESTCONF tools,
-without any change on the device side.
+This document describes how a CORECONF interface can interact with
+HTTP, either with a web browser, through pages in HTML, or with a
+RESTCONF client. A gateway receives the HTTP requests, converts them
+into CORECONF requests, and converts the answers back, without any
+change on the device side.
 
 # Requirements Language
 
@@ -101,14 +102,18 @@ without any change on the device side.
 
 # Gateway Architecture {#architecture}
 
-The gateway is a simple proxy: it receives the RESTCONF requests and
-converts them into CORECONF FETCH and iPATCH requests {{RFC8132}}, and
-it converts the answers back.
+The gateway is a simple proxy: it receives the HTTP requests (GET, PUT,
+POST, DELETE, ...) and converts them into CORECONF requests, and it
+converts the answers back.
 
-The RESTCONF requests designate the data with a URI path made of YANG
-identifiers, the keys of a list entry following the "=" character
-({{Section 3.5.3 of RFC8040}}), and carry the data in JSON or XML. The
-CORECONF FETCH and iPATCH requests use the CBOR representation.
+This document studies the case where the device only implements the
+FETCH and iPATCH methods {{RFC8132}}, and not GET. This has an impact:
+a GET on the datastore resource ("GET /c") retrieves the whole
+datastore ({{Section 3.3 of I-D.ietf-core-comi}}), while a FETCH
+retrieves one or more instance-values, designated by the
+instance-identifiers carried in its payload
+({{Section 3.1.3 of I-D.ietf-core-comi}}): a FETCH contains at least one
+SID, and there is no FETCH equivalent of "GET /c".
 
 To do this conversion, the gateway needs the SID files with the SID
 extensions {{I-D.toutain-core-sid-extension}}. These files can be
@@ -124,112 +129,186 @@ record for "*.gw.example.net" points all these names to the gateway,
 which then reaches the device with CoAP at the address of
 "device.example.com".
 
+## Path Formats {#path-formats}
+
+The gateway accepts two formats of path to designate the data: the
+RESTCONF format, and a format in the XPath style. In both, the path is
+made of YANG identifiers, and the gateway converts it into the same
+CORECONF request, which uses the CBOR representation.
+
+The example uses the module example-system, derived from ietf-system
+{{RFC7317}} by adding the leaf firstname to the list user and to its
+key. Since it is no longer ietf-system, the module has another name, and
+its SIDs are assumed, starting from 61000. {{fig-tree-auth}} gives the
+YANG tree diagram {{RFC8340}} of the part of the module used by the
+example, with the SID of each node at the left of the tree.
+
+~~~~
+  SID
+61000  module: example-system
+61001    +--rw system
+61002       +--rw authentication {authentication}?
+61003          +--rw user-authentication-order*   identityref
+61004          +--rw user* [name firstname] {local-users}?
+61005             +--rw name              string
+61006             +--rw firstname         string
+61007             +--rw password?         ianach:crypt-hash
+61008             +--rw authorized-key* [name]
+61009                +--rw name         string
+61010                +--rw algorithm    string
+61011                +--rw key-data     binary
+~~~~
+{: #fig-tree-auth title="YANG tree of the module example-system, with the SIDs"}
+
+In the following example, the path designates the leaf algorithm of the
+authorized key "admin" of the user whose name is "the sponge" and whose
+first name is "bob". It crosses two lists: the list user has a key made
+of two leaves, name and firstname, in this order, and the list
+authorized-key has the key name. The gateway converts the path into a
+FETCH carrying one instance-identifier, made of the SID of the leaf
+followed by the keys of the lists crossed by the path, from the
+outermost to the innermost, and in the order of the key statement within
+a list ({{Section 6.13.1 of RFC9254}}). The line breaks inside the paths
+are only added for readability.
+
+### RESTCONF Format {#path-restconf}
+
+The RESTCONF requests designate the data with a URI path made of YANG
+identifiers, the keys of a list entry following the "=" character,
+separated by commas when the key has several leaves
+({{Section 3.5.3 of RFC8040}}), and carry the data in JSON or XML.
+
+~~~~
+GET /restconf/data/example-system:system/authentication/
+    user=the%20sponge,bob/authorized-key=admin/algorithm
+
+FETCH /c
+Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
+
+[61010, "the sponge", "bob", "admin"]  / algorithm (SID 61010) /
+
+CBOR: 84 19 ee 52 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
+      65 61 64 6d 69 6e
+~~~~
+
+In the RESTCONF format, the "fields" query parameter
+({{Section 4.8.3 of RFC8040}}) can select several nodes of the target. In
+the following example, it selects the leaves algorithm and key-data of
+the same list entry. The gateway converts the request into a FETCH
+carrying one instance-identifier for each selected leaf, the keys being
+repeated in each of them. The FETCH response carries the two values, in
+the order of the request, and the gateway returns them in a single
+answer, the list entry with only the selected leaves.
+
+~~~~
+GET /restconf/data/example-system:system/authentication/
+    user=the%20sponge,bob/authorized-key=admin
+    ?fields=algorithm;key-data
+
+FETCH /c
+Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
+
+[61010, "the sponge", "bob", "admin"], / algorithm (SID 61010) /
+[61011, "the sponge", "bob", "admin"]  / key-data (SID 61011) /
+
+CBOR: 84 19 ee 52 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
+      65 61 64 6d 69 6e
+      84 19 ee 53 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
+      65 61 64 6d 69 6e
+~~~~
+
+### XPath Format {#path-xpath}
+
+In the XPath format, the request only has a URI path: the path of the
+data follows the path of the datastore, "/c", and each list entry is
+designated by a predicate for each leaf of its key, written
+`[key='value']` as in the instance-identifiers of
+{{Section 6.11 of RFC7951}} ({{pred-textual}}). The square brackets are
+percent-encoded in the request {{RFC3986}}; they are shown decoded for
+readability.
+
+This format cannot be used by a RESTCONF client, but a simple HTTP
+client can use it. It is easily distinguished from the RESTCONF format:
+its path starts with "/c", and not with the root of the RESTCONF API
+("/restconf"), so that there is no ambiguity for the gateway.
+
+~~~~
+GET /c/example-system:system/authentication/
+    user[name='the sponge'][firstname='bob']/
+    authorized-key[name='admin']/algorithm
+
+FETCH /c
+Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
+
+[61010, "the sponge", "bob", "admin"]  / algorithm (SID 61010) /
+
+CBOR: 84 19 ee 52 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f 62
+      65 61 64 6d 69 6e
+~~~~
+
 ## Example {#example}
 
-The examples use the module ietf-system {{RFC7317}}, with the SIDs
-assigned in {{I-D.ietf-core-comi}}: system-state/clock/current-datetime
-is SID 1723, ntp/server (a list keyed by name) is SID 1756, name is SID
-1759, prefer is SID 1760, udp is SID 1761 and address is SID 1762. The
-gateway finds these SIDs, the keys of the lists, and the types of the
-keys in the SID file with the SID extensions. The YANG identifiers of
-the RESTCONF path are replaced by SIDs, and each predicate value is
-converted into CBOR according to the type of the key.
-
-### Simple URI
-
-A URI without predicate designates a leaf. It becomes a single SID.
-
-~~~~
-GET /restconf/data/ietf-system:system-state/clock/current-datetime
-
-FETCH /c
-Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
-
-1723                 / current-datetime (SID 1723) /
-
-CBOR: 19 06 bb
-~~~~
-
-### URI with a predicate
-
-The predicate of a list entry is converted into the key value, and the
-SID of the list and the key are grouped in a CBOR array, in the order
-of the key statement.
-
-~~~~
-GET /restconf/data/ietf-system:system/ntp/server=tic.nrc.ca
-
-FETCH /c
-Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
-
-[1756, "tic.nrc.ca"] / server (SID 1756), name = "tic.nrc.ca" /
-
-CBOR: 82 19 06 dc 6a 74 69 63 2e 6e 72 63 2e 63 61
-~~~~
-
-### Node below a list entry
-
-When the target is below a list entry, the predicate is still carried:
-the array starts with the SID of the target node, followed by the keys
-of the lists crossed by the path, from the outermost to the innermost.
-
-~~~~
-GET /restconf/data/ietf-system:system/ntp/server=tic.nrc.ca/udp/address
-
-FETCH /c
-Content-Format: TBD2 (application/yang-identifiers+cbor-seq)
-
-[1762, "tic.nrc.ca"] / address (SID 1762) of server "tic.nrc.ca" /
-
-CBOR: 82 19 06 e2 6a 74 69 63 2e 6e 72 63 2e 63 61
-~~~~
+The editing examples use the module example-system of {{path-formats}},
+with the SIDs of {{fig-tree-auth}}. The other examples use the module
+ietf-system {{RFC7317}}, with the SIDs assigned in
+{{I-D.ietf-core-comi}}: system-state/clock/current-datetime is SID 1723,
+ntp/server (a list keyed by name) is SID 1756, name is SID 1759, prefer
+is SID 1760, udp is SID 1761 and address is SID 1762. The gateway finds
+these SIDs, the keys of the lists, and the types of the keys in the SID
+file with the SID extensions. The YANG identifiers of the RESTCONF path
+are replaced by SIDs, and each predicate value is converted into CBOR
+according to the type of the key.
 
 ### Editing a list entry
 
 For a request that carries data, the JSON body is converted into CBOR.
-The target, with its predicate, is the key of the map; the names inside
-the body are replaced by SIDs, delta-encoded from the SID of their
-parent.
+The target, with the keys of the lists crossed by its path, is the key
+of the map; the names inside the body are replaced by SIDs,
+delta-encoded from the SID of their parent. In the following example,
+the PUT replaces the authorized key "admin" of the user "the sponge",
+"bob"; the value of key-data, encoded in base64 in JSON, becomes a CBOR
+byte string.
 
 ~~~~
-PUT /restconf/data/ietf-system:system/ntp/server=tic.nrc.ca
-{ "ietf-system:server": [ {
-    "name": "tic.nrc.ca",
-    "prefer": true,
-    "udp": { "address": "132.246.11.231" } } ] }
+PUT /restconf/data/example-system:system/authentication/
+    user=the%20sponge,bob/authorized-key=admin
+{ "example-system:authorized-key": [ {
+    "name": "admin",
+    "algorithm": "ssh-ed25519",
+    "key-data": "AAECAw==" } ] }
 
 iPATCH /c
 Content-Format: TBD3 (application/yang-instances+cbor-seq)
 
 {
-  [1756, "tic.nrc.ca"] : {   / server (SID 1756) /
-    3 : "tic.nrc.ca",        / name (SID 1759) /
-    4 : true,                / prefer (SID 1760) /
-    5 : {                    / udp (SID 1761) /
-      1 : "132.246.11.231"   / address (SID 1762) /
-    }
+  [61008, "the sponge", "bob", "admin"] : {  / authorized-key /
+    1 : "admin",                             / name (61009) /
+    2 : "ssh-ed25519",                       / algorithm (61010) /
+    3 : h'00010203'                          / key-data (61011) /
   }
 }
 
-CBOR: a1 82 19 06 dc 6a 74 69 63 2e 6e 72 63 2e 63 61 a3 03 6a 74 69
-      63 2e 6e 72 63 2e 63 61 04 f5 05 a1 01 6e 31 33 32 2e 32 34 36
-      2e 31 31 2e 32 33 31
+CBOR: a1 84 19 ee 50 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f
+      62 65 61 64 6d 69 6e a3 01 65 61 64 6d 69 6e 02 6b 73 73
+      68 2d 65 64 32 35 35 31 39 03 44 00 01 02 03
 ~~~~
 
 A deletion is converted into the same map, with the CBOR value
 undefined (simple value 23) for the entry.
 
 ~~~~
-DELETE /restconf/data/ietf-system:system/ntp/server=tac.nrc.ca
+DELETE /restconf/data/example-system:system/authentication/
+       user=the%20sponge,bob/authorized-key=admin
 
 iPATCH /c
 Content-Format: TBD3 (application/yang-instances+cbor-seq)
 
 {
-  [1756, "tac.nrc.ca"] : undefined   / server (SID 1756) /
+  [61008, "the sponge", "bob", "admin"] : undefined
 }
 
-CBOR: a1 82 19 06 dc 6a 74 61 63 2e 6e 72 63 2e 63 61 f7
+CBOR: a1 84 19 ee 50 6a 74 68 65 20 73 70 6f 6e 67 65 63 62 6f
+      62 65 61 64 6d 69 6e f7
 ~~~~
 
 ### Notifications {#notifications}
@@ -1253,6 +1332,56 @@ The Content-Formats TBD2 and TBD3 are those of
 # Changes {#changes}
 
 * Initial version.
+* {{example}}: the examples "URI with a predicate" and "Node below a list
+  entry" on the NTP servers of ietf-system were removed, since
+  {{path-formats}} covers them; the PUT and DELETE examples now use the
+  authorized key of the module example-system, with the composite key of
+  the list user.
+* {{example}}: the "Simple URI" example was removed.
+* {{path-xpath}}: the XPath format cannot be used by a RESTCONF client,
+  but a simple HTTP client can use it, and the gateway distinguishes it
+  from the RESTCONF format by the start of the path ("/c" or
+  "/restconf"), without ambiguity.
+* {{path-restconf}}: second example, with the "fields" query parameter
+  selecting two leaves of the list entry, converted into a FETCH with
+  two instance-identifiers.
+* {{path-formats}}: the column of the SIDs in {{fig-tree-auth}} has the
+  heading "SID".
+* {{path-formats}}: the module of the example, ietf-system with firstname
+  added to the list user and to its key, is renamed example-system, since
+  it is no longer ietf-system; its SIDs are assumed from 61000, and are
+  given at the left of the YANG tree ({{fig-tree-auth}}).
+* {{path-formats}}: the SID of each node is given at the right of the
+  YANG tree of the example ({{fig-tree-auth}}).
+* {{path-formats}}: the YANG tree diagram of the part of ietf-system used
+  by the example, with firstname added to the list user and to its key,
+  is given at the head of the example ({{fig-tree-auth}}).
+* {{path-formats}}: the "fields" query parameter is removed from the
+  example, which designates the single leaf algorithm, converted into a
+  FETCH with one instance-identifier; the XPath format only has a URI
+  path, without query string.
+* {{path-formats}}: the example uses a list user whose key has two
+  leaves, name ("the sponge") and firstname ("bob"), the module being
+  modified as in {{Section 6.13.1 of RFC9254}}; the keys are separated by
+  a comma in the RESTCONF format, and given by one predicate per leaf in
+  the XPath format.
+* {{path-formats}}: new section with two subsections, the RESTCONF
+  format ({{path-restconf}}) and the XPath format ({{path-xpath}}), both
+  giving the example of the nested lists with the "fields" query
+  parameter, converted into the same FETCH; the paragraph on the
+  RESTCONF path was moved from {{architecture}} to {{path-restconf}}.
+* {{architecture}}: added an example of a URI crossing two nested lists
+  (user and authorized-key of ietf-system) with the "fields" query
+  parameter, converted into a FETCH with two instance-identifiers, each
+  made of a SID followed by the keys of the crossed lists.
+* {{architecture}}: the gateway converts HTTP requests in general (GET,
+  PUT, POST, DELETE, ...), and the document studies the case where the
+  device only implements FETCH and iPATCH, without GET; since a FETCH
+  contains at least one SID, there is no equivalent of "GET /c", which
+  retrieves the whole datastore.
+* {{introduction}}: the last paragraph states that the document describes
+  how a CORECONF interface interacts with HTTP, either with a web
+  browser, through pages in HTML, or with a RESTCONF client.
 * {{architecture}}, {{bootstrap}}, {{pred-textual}}: a RESTCONF path
   gives the keys after "=", while the textual form of CORECONF uses
   predicates.
