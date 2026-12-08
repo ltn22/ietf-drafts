@@ -521,9 +521,58 @@ Such a Rule sends the Echo Request over the constrained link and the
 Device answers, which consumes energy and bandwidth for a message that
 carries no useful information. An optimization avoids using the
 constrained link: the SCHC Core can act as a proxy and answer the
-Echo Request on behalf of the Device. This behavior relies on the Action
-of a Rule (`action-proxy-ping`) defined in
+Echo Request on behalf of the Device. Moreover, the Identifier and
+Sequence Number fields compress poorly when the sender is unaware of
+the compression scheme. This behavior relies on the Action of a Rule
+defined in {{I-D.toutain-schc-rule-action}}, which hands the packet over
+to a local process once the Rule matches, instead of compressing it.
+This document specifies the Action `action-proxy-ping`.
+
+## Ping Proxy {#proxy-ping}
+
+The Action `action-proxy-ping` blocks the compression phase, as
+described in {{I-D.toutain-schc-rule-action}}: the SCHC Core answers the
+Echo Request on behalf of the Device, and nothing is sent on the
+constrained link. The Rule is then only used for the selection, so the
+Compression/Decompression Actions of its entries do not matter and are
+set to `not-sent`.
+
+The Action takes one argument, in seconds, giving the interval during
+which the Device is considered active, for instance since the last SCHC
+Packet received from the Device. During this interval, the proxy
+answers the Echo Requests; after it, they are discarded. The argument is
+carried in `action-value`, as specified in
 {{I-D.toutain-schc-rule-action}}.
+
+The proxy builds the Echo Reply as specified in {{RFC4443}}: the source
+and destination addresses of the Echo Request are swapped, the Type is
+129 and the Code is 0, and the Identifier, the Sequence Number and the
+data of the Echo Request are copied. The Echo Reply is sent back where
+the Echo Request comes from, so that neither of them is sent on the
+constrained link.
+
+{{fig-action-rule}} shows a compression Rule for pinging a Device, with
+the identity short names used in the Field and CDA columns. The Action
+applies to the Rule as a whole, and is therefore shown above its
+entries.
+
+~~~ aasvg
++--------------------------+
+| Action: proxy-ping(300)  |
++----+----------------+----+----+----+----+---------+----------+
+| #  | Field          | FL | FP | DI | TV | MO      | CDA      |
++----+----------------+----+----+----+----+---------+----------+
+| IPv6 Headers description (omitted)                           |
++----+----------------+----+----+----+----+---------+----------+
+| 10 | icmpv6-type    | 8  | 1  | Dw | 128| equal   | not-sent |
+| 11 | icmpv6-code    | 8  | 1  | Bi | 0  | equal   | not-sent |
+| 12 | icmpv6-        | 16 | 1  | Bi | -  | ignore  | not-sent |
+|    | identifier     |    |    |    |    |         |          |
+| 13 | icmpv6-        | 16 | 1  | Bi | 0  | MSB(24) | not-sent |
+|    | sequence       |    |    |    |    |         |          |
++----+----------------+----+----+----+----+---------+----------+
+~~~
+{: #fig-action-rule title="Example Compression Rule for a Ping to a Device"}
 
 # Device is the source of an ICMPv6 error message {#ProxyErrMsg}
 
@@ -719,6 +768,12 @@ the variable length in it is in bytes.
 * `cda-compress-sent`: the direction used for compression is the same
   as for the incoming message.
 
+The new Action ({{proxy-ping}}), based on `action-base-type`, which is
+defined in {{I-D.toutain-schc-rule-action}}:
+
+* `action-proxy-ping`: the packet is processed locally by a ping proxy,
+  which answers the Echo Request on behalf of the Device.
+
 # Security considerations {#security-considerations}
 
 flood the return path with ICMP error messages.
@@ -728,6 +783,10 @@ When the invoking packet is described in the same Rule
 sent, but are used to check that the ICMPv6 packet is not rogue: an
 error message whose invoking header does not match the Rule is not
 decompressed.
+
+A ping proxy ({{proxy-ping}}) answers on behalf of a Device that may be
+unreachable or switched off. The interval given as argument limits the
+time during which the SCHC Core claims that the Device is active.
 
 # IANA Considerations {#iana-considerations}
 
@@ -742,6 +801,7 @@ draft. Their contribution is deeply appreciated and acknowledged.
 * Diego Dujovne (Universidad Diego Portales)
 * Juan Carlos Zuniga (Cisco)
 
+<!--
 # Changes {#changes}
 
 * ICMPv6 MTU ({{basicICMPv6}}): added a remark on compressing the MTU
@@ -812,3 +872,8 @@ draft. Their contribution is deeply appreciated and acknowledged.
   to the Device.
 * {{yang-tree}}: removed the `action` and `action-value` leaves and the
   Action identities.
+* {{proxy-ping}}: the specification of `action-proxy-ping` (argument,
+  example Rule, `action-proxy-ping` identity and security) is back in
+  this document. The Action of a Rule (`action`, `action-value`,
+  `action-forward`) stays in {{I-D.toutain-schc-rule-action}}.
+-->

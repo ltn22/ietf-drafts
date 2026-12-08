@@ -48,11 +48,12 @@ In the SCHC framework, selecting a compression Rule triggers the
 compression of the packet and the transmission of the resulting SCHC
 Packet to the other end. This document introduces the Action of a Rule,
 which extends this behavior: the Rule is still selected through its
-Matching Operators, and the packet is also handed over to a local
+Matching Operators, and then the packet is handed over to a local
 process named by the Action. Depending on the Action, the compression
-is either stopped, or continues and the SCHC Packet is still sent. As a
-first Action, it defines a ping proxy, where the SCHC Core answers
-ICMPv6 Echo Requests on behalf of a Device.
+is either stopped, or continues and the SCHC Packet is still sent. An
+Action can be used to answer on behalf of a Device, for instance a ping
+proxy where the SCHC Core answers ICMPv6 Echo Requests, or to trigger
+Rule management functions.
 
 --- middle
 
@@ -65,15 +66,17 @@ sent to the other end.
 
 The motivation of the Action is to add a treatment once the matching
 phase has selected the Rule. Depending on the result of the Action,
-either the Action issues a residue, which is sent to the other end, or
-the treatment of the Action is just performed and nothing is sent.
+either the Action issues a residue, which becomes a candidate to be sent
+to the other end, or the treatment of the Action is just performed and
+nothing is sent.
 
 The Action can be used, for example, to proxy a treatment in the SCHC
-Core on behalf of the Device. The ping proxy is such an example: the
-SCHC Core replies to the ICMPv6 {{RFC4443}} Echo Requests sent to the
-Device when certain conditions are met, for instance when the Device
-has sent SCHC Packets during a period of time. The Echo Request and the
-Echo Reply then do not cross the constrained link.
+Core on behalf of the Device. The ping proxy, specified in
+{{I-D.ietf-schc-icmpv6-compression}}, is such an example: the SCHC Core
+replies to the ICMPv6 {{RFC4443}} Echo Requests sent to the Device when
+certain conditions are met, for instance when the Device has sent SCHC
+Packets during a period of time. The Echo Request and the Echo Reply
+then do not cross the constrained link.
 
 The Action can also be used during Rule management procedures
 {{I-D.toutain-schc-coreconf-management}}. For instance, a more generic
@@ -94,10 +97,10 @@ Action:
 
 # Action of a Rule {#action}
 
-A compression Rule MAY carry an Action. A Rule matches a packet through
-the Matching Operators of its entries, as specified in {{RFC8724}}. Once
-a Rule matches the packet, the packet is handed over to the process
-named by its Action.
+A compression Rule MAY include an Action. A Rule matches a packet
+through the Matching Operators of its entries, as specified in
+{{RFC8724}}. Once a Rule matches the packet, the packet is handed over
+to the process named by its Action.
 
 The default Action is `action-forward`: the packet is compressed and the
 SCHC Packet is sent to the lower layer, as specified in {{RFC8724}}. A
@@ -129,44 +132,13 @@ built like a Target Value, as for the arguments of the Matching
 Operators and of the Compression/Decompression Actions
 {{I-D.toutain-schc-rfc9363bis}}. `action-forward` takes no argument.
 
-## Representation {#representation}
-
-Since the Action applies to the Rule as a whole, it is shown above the
-entries of the Rule, with its arguments between parentheses, as in
-{{fig-action-rule}}.
-
 # Ping Proxy {#proxy-ping}
 
-The Action `action-proxy-ping` processes the packet locally: the SCHC
-Core answers the ICMPv6 Echo Request on behalf of the Device, and
-nothing is sent on the constrained link.
-
-The Action takes one argument, in seconds, giving the interval during
-which the Device is considered active. During this interval, the proxy
-answers the Echo Requests; after it, they are discarded.
-
-{{fig-action-rule}} shows a compression Rule for pinging a Device, with
-the identity short names used in the Field and CDA columns.
-
-~~~ aasvg
-+--------------------------+
-| Action: proxy-ping(300)  |
-+----+----------------+----+----+----+----+---------+----------+
-| #  | Field          | FL | FP | DI | TV | MO      | CDA      |
-+----+----------------+----+----+----+----+---------+----------+
-| IPv6 Headers description (omitted)                           |
-+----+----------------+----+----+----+----+---------+----------+
-| 10 | icmpv6-type    | 8  | 1  | Dw | 128| equal   | not-sent |
-| 11 | icmpv6-code    | 8  | 1  | Bi | 0  | equal   | not-sent |
-| 12 | icmpv6-        | 16 | 1  | Bi | -  | ignore  | not-sent |
-|    | identifier     |    |    |    |    |         |          |
-| 13 | icmpv6-        | 16 | 1  | Bi | 0  | MSB(24) | not-sent |
-|    | sequence       |    |    |    |    |         |          |
-+----+----------------+----+----+----+----+---------+----------+
-~~~
-{: #fig-action-rule title="Example Compression Rule for a Ping to a Device"}
-
-The ICMPv6 Field IDs are defined in {{I-D.ietf-schc-icmpv6-compression}}.
+The Action `action-proxy-ping` is an example of an Action that blocks
+the compression phase: the SCHC Core answers the ICMPv6 Echo Request on
+behalf of the Device, and nothing is sent on the constrained link. Its
+specification, with its argument and an example of Rule, is in
+{{I-D.ietf-schc-icmpv6-compression}}.
 
 # YANG Data Model Extensions {#yang}
 
@@ -174,12 +146,12 @@ The complete YANG module, including the leaves and identities listed
 below, is found in {{I-D.toutain-schc-rfc9363bis}}. This section only
 lists the elements related to this document.
 
-The Action is added to the compression Rule itself, as a sibling of its
-entries, and not to a single entry:
+The Action applies to the Rule as a whole, not to one of its entries.
+The compression Rule therefore gets two new elements:
 
 * `action`: an identityref to `action-type`, defaulting to
   `action-forward`. Being optional and defaulted, a Rule that does not
-  carry it behaves exactly as in {{RFC8724}}.
+  include it behaves exactly as in {{RFC8724}}.
 * `action-value`: the arguments of the Action, a list based on the
   Target Value structure.
 
@@ -190,15 +162,47 @@ The corresponding identities are:
 * `action-forward`: the default, where the packet is handed over to the
   lower layer, as specified in {{RFC8724}}.
 * `action-proxy-ping`: the packet is processed locally by a ping proxy,
-  which answers the Echo Request on behalf of the Device.
+  which answers the Echo Request on behalf of the Device. It is
+  specified in {{I-D.ietf-schc-icmpv6-compression}}.
 
 # Security Considerations {#security-considerations}
 
-A ping proxy answers on behalf of a Device that may be unreachable or
-switched off. The interval given as argument limits the time during
-which the SCHC Core claims that the Device is active.
+An Action makes the SCHC Core process packets on behalf of a Device.
+For instance, a ping proxy answers on behalf of a Device that may be
+unreachable or switched off. The security considerations of an Action
+are given with its specification.
 
-TODO
+An Action can protect a constrained link, since the packets it handles
+do not cross it, as the ping proxy does with the Echo Requests. But
+these packets are processed locally, and an attacker sending many of
+them can saturate the CPU of the SCHC Core, which may therefore need to
+rate-limit the packets handled by an Action.
+
+If Rule management {{I-D.toutain-schc-coreconf-management}} could define
+an Action, it could add an Action that blocks the traffic and creates a
+black hole. An Action could also be used to redirect critical traffic to
+another equipment.
+
+To avoid these attacks, Actions only apply to Rules whose status is
+`origin`, which belong to the initial Set of Rules provisioned before
+the SCHC instance starts. Management cannot modify these Rules, and
+therefore cannot add, change or remove their Action. A Rule created or
+derived by management does not include an Action.
+
+Rule management can also be used to saturate the memory of a Device: an
+attacker creating several traffic patterns may trigger the creation of
+many specific Rules. The Device MUST limit the number of Rules created
+by management and refuse the creation of new ones beyond this limit, so
+that the `origin` Rules, which are provisioned, are never evicted. When
+the limit is reached, the traffic is still handled by the more generic
+`origin` Rules, with a lower compression efficiency but without
+interruption. The attack therefore degrades the efficiency, not the
+connectivity, and the reset of the Set of Rules, which only keeps the
+`origin` Rules {{I-D.toutain-schc-coreconf-management}}, restores the
+initial state. A SCHC Core SHOULD create Rules only from the traffic
+sent by the Device, bound the number of Rules derived from an `origin`
+Rule, rate-limit the creations, and delete Rules which are no longer
+used.
 
 # IANA Considerations {#iana-considerations}
 
@@ -206,14 +210,14 @@ This document has no IANA actions.
 
 --- back
 
+<!--
 # Changes {#changes}
 
 * Initial version. The Action of a Rule and the ping proxy example come
   from the "Device is pinged" section of
   {{I-D.ietf-schc-icmpv6-compression}}, since the Action is not
   specific to ICMPv6. The Action is described independently of ICMPv6
-  ({{action}}), with its arguments ({{action-arguments}}) and its
-  representation in a Rule ({{representation}}).
+  ({{action}}), with its arguments ({{action-arguments}}).
 * Authors: added Ana Minaburo as co-author.
 * Abstract, {{introduction}}, {{action}}: an Action no longer always
   replaces the compression. Some Actions block the compression phase,
@@ -238,3 +242,32 @@ This document has no IANA actions.
   the Action, a treatment added once the matching phase has selected
   the Rule, which either issues a residue sent to the other end, or is
   just performed.
+* Abstract: added that an Action can be used to answer on behalf of a
+  Device, for instance a ping proxy, or to trigger Rule management
+  functions.
+* Abstract, {{proxy-ping}}, {{yang}}: the
+  specification of `action-proxy-ping` (argument, example Rule,
+  security) is moved back to {{I-D.ietf-schc-icmpv6-compression}}. This
+  document only mentions the ping proxy.
+* Removed the "Representation" section: how an Action is shown in a Rule
+  is not defined by this document.
+* Security Considerations: an Action can create a black hole or redirect
+  critical traffic if management could define it. Actions only apply to
+  `origin` Rules, which management cannot modify.
+* Security Considerations: added the protection against the saturation
+  of the memory of a Device by the creation of Rules (limit on the
+  number of Rules, graceful degradation to the `origin` Rules, reset of
+  the Set of Rules).
+* Security Considerations: added that an Action can avoid saturating a
+  constrained link but can saturate the CPU of the SCHC Core.
+* {{acknowledgments}}: added, with the role of Claude in the writing of
+  this document.
+-->
+
+# Acknowledgments {#acknowledgments}
+{:numbered="false"}
+
+The authors thank Claude (Anthropic) for rewriting parts of this
+document in more correct English, for drafting the Security
+Considerations from the authors' ideas, and for checking the consistency
+of this document with the ICMPv6 and the Rule management drafts.
