@@ -1710,6 +1710,7 @@ The following events do not change the status:
   correspond to the creation of the current `candidate` rule is ignored.
 * `free` and `invalid`: a SCHC PDU carrying the rule ID is dropped.
 
+<!--
 # Changes {#changes}
 
 * {{Fig-tree}}: the YANG tree is the one of {{I-D.toutain-schc-rfc9363bis}}
@@ -1888,6 +1889,7 @@ The following events do not change the status:
   Chair and Claude were added to the acknowledgments.
 * Reference to {{I-D.toutain-schc-rfc9363bis}} added, and to the
   universal-option draft removed.
+-->
 
 # Acknowledgments # {#acknowledgments}
 {:unnumbered}

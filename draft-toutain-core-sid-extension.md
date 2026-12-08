@@ -978,6 +978,7 @@ module ietf-sid-file-extension {
 ~~~~
 {: #Fig-sid-ext-yang title="YANG module extending the SID file"}
 
+<!--
 # Changes {#changes}
 
 * {{sid-ext-model}}: the "sid-extensions" leaf, added at the "sid-file"
@@ -999,7 +1000,7 @@ module ietf-sid-file-extension {
 LT: section related to C code generation, may be not in this document. C code generation 
 derives both from the .sid file to define a mapping between SID and ID, but also from the YANG file
 to define a struct.
-
+-->
 
 # Linking to real values
 

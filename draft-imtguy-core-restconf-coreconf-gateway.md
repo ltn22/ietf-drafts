@@ -1588,6 +1588,7 @@ The Content-Formats TBD2 and TBD3 are those of
 
 --- back
 
+<!--
 # Changes {#changes}
 
 * Initial version.
@@ -1919,6 +1920,7 @@ The Content-Formats TBD2 and TBD3 are those of
   and "Scenarios for a RESTCONF Client". The common hypotheses (device,
   conventions of the figures, sizes, SIDs of ietf-system) are given in
   the first one.
+-->
 
 # Acknowledgments {#acknowledgments}
 {:numbered="false"}
