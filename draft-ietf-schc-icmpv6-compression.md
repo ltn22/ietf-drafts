@@ -376,16 +376,17 @@ residue from, a Rule for the reverse direction.
 
 ### Example, ICMPv6 Error with Reverse Compression
 
-{{fig-example-icmpv6}} gives a Rule for the "Time Exceeded" message,
-prefixed with the outer IPv6
-header carrying the ICMPv6 message itself (as in {{fig-alt-icmpv6}}
-above): the Type and Code identify the error, the Checksum is
-recomputed on decompression, the 32-bit "Unused" field mandated by
-RFC 4443 {{RFC4443}} for this message is elided with `fid-unused`
-({{new-fid}}), and the Payload -- the offending IPv6 packet -- is
-matched and compressed against its own (Up) Rule with
-`rev-rule-match` and `rev-compress-sent`, instead of being sent in
-full.
+{{fig-example-icmpv6}} gives a Rule for the "Time Exceeded" message.
+As in {{fig-alt-icmpv6}}, it starts with the outer IPv6 header carrying
+the ICMPv6 message. Then:
+
+* the Type and the Code identify the error;
+* the Checksum is recomputed at decompression;
+* the 32-bit "Unused" field that {{RFC4443}} mandates for this message
+  is elided with `fid-unused` ({{new-fid}});
+* the payload, which is the invoking IPv6 packet, is compressed with
+  its own Rule in the Up direction, using `rev-rule-match` and
+  `rev-compress-sent`, instead of being sent in full.
 
 | # | Field | FL | FP | DI | TV | MO | CDA |
 |---|---|---|---|---|---|---|---|
@@ -569,7 +570,7 @@ entries.
 +----+----------------+----+----+----+----+---------+----------+
 | #  | Field          | FL | FP | DI | TV | MO      | CDA      |
 +----+----------------+----+----+----+----+---------+----------+
-| IPv6 Headers description (omitted)                           |
+| IPv6 Headers description.    (omitted)                       |
 +----+----------------+----+----+----+----+---------+----------+
 | 10 | icmpv6-type    | 8  | 1  | Dw | 128| equal   | not-sent |
 | 11 | icmpv6-code    | 8  | 1  | Bi | 0  | equal   | not-sent |
@@ -648,16 +649,16 @@ direction. The MOs and CDAs defined in {{newMO}} perform this
 operation.
 
 ~~~ aasvg
-     Device       NGW     SCHC Core                    Internet Server
+     Device               SCHC Core                    Internet Server
 
-       |           |            |                            |
+       |                        |                            |
        | SCHC compressed IPv6   |                            |
-       |~~~~~~~~~~~|----------->|----------------------X     |
-       |           |            |<---------------------      |
-       |<~~~~~~~~~~|------------| ICMPv6 Host unreachable    |
+       |~~~~~~~~~~~~~~~~~~~~~~~>|----------------------X     |
+       |                        |<---------------------      |
+       |<~~~~~~~~~~~~~~~~~~~~~~~| ICMPv6 Host unreachable    |
        |SCHC compressed ICMPv6  | payload: IPv6 packet       |
        |payload: compressed IPv6|                            |
-       |           |            |                            |
+       |                        |                            |
 ~~~
 {: #Fig-ICMPv6-down title="Example of ICMPv6 error message sent back to the Device"}
 
@@ -1001,4 +1002,9 @@ Data Model drafts.
   including the invoking packet described in the same Rule, and the
   ping proxy, but not yet the new MOs and CDAs nor the generation of
   ICMPv6 error messages when no Rule matches.
+* Example of an ICMPv6 error with reverse compression: the paragraph
+  introducing {{fig-example-icmpv6}} is split into a list, and the
+  redundant "RFC 4443" before the citation is removed.
+* {{Fig-ICMPv6-down}}: the NGW, which the text does not refer to, is
+  removed.
 -->
