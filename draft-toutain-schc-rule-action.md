@@ -132,13 +132,30 @@ built like a Target Value, as for the arguments of the Matching
 Operators and of the Compression/Decompression Actions
 {{I-D.toutain-schc-rfc9363bis}}. `action-forward` takes no argument.
 
-# Ping Proxy {#proxy-ping}
+# Examples {#examples}
+
+The Actions of this section are only examples. Each of them has to be
+specified in the document that defines its YANG identity, with its
+arguments and its behavior.
+
+## Ping Proxy {#proxy-ping}
 
 The Action `action-proxy-ping` is an example of an Action that blocks
 the compression phase: the SCHC Core answers the ICMPv6 Echo Request on
 behalf of the Device, and nothing is sent on the constrained link. Its
 specification, with its argument and an example of Rule, is in
 {{I-D.ietf-schc-icmpv6-compression}}.
+
+## Rule Management {#rule-management}
+
+An Action can trigger a Rule management procedure
+{{I-D.toutain-schc-coreconf-management}}. For instance, an `origin` Rule
+that ignores the application address and port carries an Action which,
+when the Rule matches a packet, creates a more specific Rule setting
+these values, so that the next packets of the flow are compressed more
+efficiently. This Action issues a residue: the packet itself is
+compressed with the generic Rule and sent to the other end. The created
+Rule does not include an Action (see {{security-considerations}}).
 
 # YANG Data Model Extensions {#yang}
 
@@ -183,11 +200,12 @@ an Action, it could add an Action that blocks the traffic and creates a
 black hole. An Action could also be used to redirect critical traffic to
 another equipment.
 
-To avoid these attacks, Actions only apply to Rules whose status is
-`origin`, which belong to the initial Set of Rules provisioned before
-the SCHC instance starts. Management cannot modify these Rules, and
-therefore cannot add, change or remove their Action. A Rule created or
-derived by management does not include an Action.
+To avoid these attacks, Actions only apply to Rules whose status
+is `origin` {{I-D.toutain-schc-coreconf-management}}, which belong to
+the initial Set of Rules provisioned before the SCHC instance starts.
+Management cannot modify these Rules, and therefore cannot add, change
+or remove their Action. A Rule created or derived by management does
+not include an Action.
 
 Rule management can also be used to saturate the memory of a Device: an
 attacker creating several traffic patterns may trigger the creation of
@@ -262,10 +280,24 @@ This document has no IANA actions.
   constrained link but can saturate the CPU of the SCHC Core.
 * {{acknowledgments}}: added, with the role of Claude in the writing of
   this document.
+* {{examples}}: the section "Ping Proxy" becomes a section "Examples",
+  of which the ping proxy is the first subsection ({{proxy-ping}}). Its
+  introduction states that these Actions are only examples, to be
+  specified in the documents that define their YANG identities.
+* {{rule-management}}: new example, an Action of a generic `origin` Rule
+  creating a more specific Rule, which sets the application address and
+  port.
+* {{security-considerations}}: the `origin` status refers to
+  {{I-D.toutain-schc-coreconf-management}}, which defines it.
+* {{acknowledgments}}: the support of the SCHC Chair from IMT Atlantique
+  and Afnic is acknowledged.
 -->
 
 # Acknowledgments {#acknowledgments}
 {:numbered="false"}
+
+This work has been supported by the SCHC Chair from IMT Atlantique
+and Afnic.
 
 The authors thank Claude (Anthropic) for rewriting parts of this
 document in more correct English, for drafting the Security

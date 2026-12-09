@@ -1948,10 +1948,15 @@ The Content-Formats TBD2 and TBD3 are those of
   (YYYYMMDD), taken from the list of modules; their ABNF extends the
   link extensions of {{RFC6690}}. {{iana-considerations}}: registration
   of "ft" and "rev".
+* {{acknowledgments}}: the support of the SCHC Chair from IMT Atlantique
+  and Afnic is acknowledged.
 -->
 
 # Acknowledgments {#acknowledgments}
 {:numbered="false"}
+
+This work has been supported by the SCHC Chair from IMT Atlantique
+and Afnic.
 
 The authors thank Claude (Anthropic) for rewriting parts of this
 document in more correct English, for checking its consistency, for

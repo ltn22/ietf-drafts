@@ -991,6 +991,8 @@ module ietf-sid-file-extension {
 * Section "CBOR Serialization" and {{sid-ext-type}}: the percentage of
   the "battery" example is written as the untagged integer 75, instead
   of 42, to avoid any confusion with a CBOR tag.
+* {{acknowledgments}}: added, with the support of the SCHC Chair from
+  IMT Atlantique and Afnic.
 
 
 
@@ -1322,3 +1324,9 @@ Decoded config data = {"sensor:sensorObject": {"statusLED": "green", "battery": 
 {: #Fig-pcc-res title="pycoreconf module."}
 
 {:/comment}
+
+# Acknowledgments {#acknowledgments}
+{:numbered="false"}
+
+This work has been supported by the SCHC Chair from IMT Atlantique
+and Afnic.

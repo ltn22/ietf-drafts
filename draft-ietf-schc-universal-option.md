@@ -871,6 +871,9 @@ The authors sincerely thank
 
 This work was supported by the Sweden's Innovation Agency VINNOVA within the EUREKA CELTIC-NEXT project CYPRESS.
 
+This work has been supported by the SCHC Chair from IMT Atlantique
+and Afnic.
+
 The authors also thank Claude (Anthropic) for rewriting parts of
 this document in more correct English and for checking its
 consistency.

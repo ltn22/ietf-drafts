@@ -45,6 +45,9 @@ normative:
   RFC8724:
   RFC9363:
 
+informative:
+  RFC7942:
+
 --- abstract
 
 This document describes how the ICMPv6 protocol can be integrated into
@@ -320,16 +323,14 @@ reconstruct the Layer 4 header this way, not just the ports.
 
 The `unused` entry skips the 32 bits following the Checksum.
 
-Note that the IPv6 fields of the invoking header are not sent as residue, but
-are used to check that the ICMPv6 packet is not rogue: an error
-message whose invoking header does not match the Rule is not
-decompressed.
+Note that the Matching Operators also apply to the invoking header: an
+error message is only compressed with this Rule if the packet it
+carries could have been exchanged with the Device, for instance if it
+contains the address and the port of the Device.
 
 
 The result is compact: the payload is elided and the fields of the
-invoking IPv6 header are not sent. They are nevertheless matched
-against the Rule, which helps to validate that the ICMPv6 message
-refers to a packet that really was exchanged with the Device.
+invoking IPv6 header set by the Rule are not sent.
 
 Compared to the solution compressing the invoking packet with its own
 Rule ({{newMO}}), this one has the following advantages:
@@ -530,17 +531,23 @@ This document specifies the Action `action-proxy-ping`.
 
 ## Ping Proxy {#proxy-ping}
 
-The Action `action-proxy-ping` blocks the compression phase, as
-described in {{I-D.toutain-schc-rule-action}}: the SCHC Core answers the
-Echo Request on behalf of the Device, and nothing is sent on the
-constrained link. The Rule is then only used for the selection, so the
-Compression/Decompression Actions of its entries do not matter and are
-set to `not-sent`.
+An Action {{I-D.toutain-schc-rule-action}} defines a packet treatment
+that is applied when the Rule is selected. The Action
+`action-proxy-ping` allows the SCHC Core to answer an Echo Request on
+behalf of the Device, if the activity of the Device has been detected
+by the SCHC Core during a past period. The duration of this period is
+given in seconds by the argument of `action-proxy-ping`.
 
-The Action takes one argument, in seconds, giving the interval during
-which the Device is considered active, for instance since the last SCHC
-Packet received from the Device. During this interval, the proxy
-answers the Echo Requests; after it, they are discarded. The argument is
+When an Echo Request matches a Rule whose Action is
+`action-proxy-ping`, the Action answers the Echo Request on behalf of
+the Device, or discards it, and MUST NOT issue a residue, so that
+nothing is sent on the constrained link. The Rule is then only used for
+the selection, so the Compression/Decompression Actions of its entries
+do not matter and are set to `not-sent`.
+
+The activity of the Device is detected, for instance, from the last
+SCHC Packet received from the Device. If no activity has been detected
+during the period, the Echo Requests are discarded. The argument is
 carried in `action-value`, as specified in
 {{I-D.toutain-schc-rule-action}}.
 
@@ -774,23 +781,97 @@ defined in {{I-D.toutain-schc-rule-action}}:
 * `action-proxy-ping`: the packet is processed locally by a ping proxy,
   which answers the Echo Request on behalf of the Device.
 
+# Implementation Status {#implementation-status}
+
+Note to the RFC Editor: please remove this section and the reference
+to {{RFC7942}} before publication.
+
+This section records the status of known implementations of the
+protocol defined by this specification at the time of posting of this
+Internet-Draft, and is based on a proposal described in {{RFC7942}}.
+The description of implementations in this section is intended to
+assist the IETF in its decision processes in progressing drafts to
+RFCs. Please note that the listing of any individual implementation
+here does not imply endorsement by the IETF. Furthermore, no effort
+has been spent to verify the information presented here that was
+supplied by IETF contributors. This is not intended as, and must not
+be construed to be, a catalog of available implementations or their
+features. Readers are advised to note that other implementations may
+exist.
+
+According to {{RFC7942}}, "this will allow reviewers and working
+groups to assign due consideration to documents that have the benefit
+of running code, which may serve as evidence of valuable
+experimentation and feedback that have made the implemented protocols
+more mature. It is up to the individual working groups to use this
+information as they see fit".
+
+## H-SCHC {#impl-h-schc}
+
+Organization:
+: IMT Atlantique and the SCHC Chair
+
+Description:
+: H-SCHC compresses the ICMPv6 messages with the Field IDs of this
+  document. It also implements the ping proxy: the SCHC Core
+  answers the Echo Requests on behalf of the Device when the activity of
+  the Device has been detected during the period given as argument of
+  `action-proxy-ping`. The activity is detected from the last SCHC
+  Packet received from the Device.
+
+Level of maturity:
+: Beta
+
+Coverage:
+: The compression of the ICMPv6 messages ({{basicICMPv6}}), including
+  the invoking packet described in the same Rule ({{parsing-payload}}),
+  and the ping proxy ({{proxy-ping}}). The new Matching Operators and
+  Compression/Decompression Actions ({{newMO}}) and the generation of
+  ICMPv6 error messages by the SCHC Core when no Rule matches
+  ({{ProxyErrMsg}}) are not implemented yet.
+
+Licensing:
+: Not publicly available.
+
+Contact:
+: Laurent Toutain (laurent.toutain@imt-atlantique.fr)
+
 # Security considerations {#security-considerations}
 
-flood the return path with ICMP error messages.
+The SCHC Core generates ICMPv6 messages on behalf of the Device: error
+messages ({{ProxyErrMsg}}) and Echo Replies ({{proxy-ping}}). This
+protects the constrained link, since the packets that trigger these
+messages do not cross it. But an attacker sending many packets towards
+the Devices can make the SCHC Core flood the return path with ICMPv6
+messages or, with a spoofed source address, use it to reflect them
+towards a victim. The SCHC Core MUST limit the rate of the ICMPv6
+error messages it originates, as specified in {{Section 2.4 of
+RFC4443}}, and SHOULD also limit the rate of the Echo Replies sent by
+the ping proxy.
+
+The ping proxy answers on behalf of a Device that may be unreachable or
+switched off. An Echo Reply only means that the activity of the Device
+has been detected during the period given as argument, not that the
+Device is reachable. The shorter the period, the more accurate the
+answer. As any Action, `action-proxy-ping` only applies to Rules
+provisioned before the SCHC instance starts, which management cannot
+modify ({{I-D.toutain-schc-rule-action}}).
 
 When the invoking packet is described in the same Rule
-({{parsing-payload}}), the IPv6 fields of the invoking header are not
-sent, but are used to check that the ICMPv6 packet is not rogue: an
-error message whose invoking header does not match the Rule is not
-decompressed.
-
-A ping proxy ({{proxy-ping}}) answers on behalf of a Device that may be
-unreachable or switched off. The interval given as argument limits the
-time during which the SCHC Core claims that the Device is active.
+({{parsing-payload}}), the Matching Operators also apply to the
+invoking header: an ICMPv6 error message is only compressed with this
+Rule if the packet it carries could have been exchanged with the
+Device, for instance if it contains the address and the port of the
+Device. This filters some forged error messages before they cross the
+constrained link, but does not authenticate them: an attacker knowing
+the address and the port of the Device can still forge a matching
+error message.
 
 # IANA Considerations {#iana-considerations}
 
-TODO
+This document has no IANA actions. The YANG identities it uses
+({{yang-tree}}) belong to the `ietf-schc` module, which is registered
+by {{RFC9363}} and updated by {{I-D.toutain-schc-rfc9363bis}}.
 
 # Contributors {#contributors}
 
@@ -800,6 +881,19 @@ draft. Their contribution is deeply appreciated and acknowledged.
 * Arunprabhu Kandasamy (Acklio)
 * Diego Dujovne (Universidad Diego Portales)
 * Juan Carlos Zuniga (Cisco)
+
+# Acknowledgments {#acknowledgments}
+{:numbered="false"}
+
+This work has been supported by the SCHC Chair from IMT Atlantique
+and Afnic.
+
+The authors thank Claude (Anthropic) for rewriting parts of this
+document in more correct English, for helping to rework the sections on
+the invoking packet and the YANG Data Model Extensions, for drafting the
+Security Considerations from the authors' ideas, and for checking the
+consistency of this document with the Rule Action and the SCHC YANG
+Data Model drafts.
 
 <!--
 # Changes {#changes}
@@ -876,4 +970,35 @@ draft. Their contribution is deeply appreciated and acknowledged.
   example Rule, `action-proxy-ping` identity and security) is back in
   this document. The Action of a Rule (`action`, `action-value`,
   `action-forward`) stays in {{I-D.toutain-schc-rule-action}}.
+* {{proxy-ping}}: the behavior of `action-proxy-ping` is specified here
+  normatively, without referring to the description of
+  {{I-D.toutain-schc-rule-action}}, which only gives the framework and
+  examples. The section starts with what an Action is and what
+  `action-proxy-ping` does, with its argument giving in seconds the
+  period during which the activity of the Device has to be detected.
+  The requirement is on the Action, which MUST NOT issue a residue,
+  rather than on the SCHC Core.
+* {{parsing-payload}} and {{security-considerations}}: the check of the
+  invoking header is done by the Matching Operators at compression,
+  not at decompression, only the fields set by the Rule are not sent,
+  and the check filters forged error messages without authenticating
+  them.
+* {{security-considerations}}: reworked. The truncated first sentence is
+  replaced by the rate limitation of the ICMPv6 messages generated by
+  the SCHC Core (error messages and Echo Replies), the ping proxy
+  paragraph states what an Echo Reply means and that the Action only
+  applies to provisioned Rules.
+* {{acknowledgments}}: added, with the role of Claude in the writing of
+  this document.
+* {{acknowledgments}}: the support of the SCHC Chair from IMT Atlantique
+  and Afnic is acknowledged.
+* {{iana-considerations}}: no IANA actions, the YANG identities belong
+  to the `ietf-schc` module registered by {{RFC9363}} and updated by
+  {{I-D.toutain-schc-rfc9363bis}}.
+* {{implementation-status}}: new section, following {{RFC7942}}, to be
+  removed before publication, describing H-SCHC (not publicly
+  available), which implements the compression of the ICMPv6 messages,
+  including the invoking packet described in the same Rule, and the
+  ping proxy, but not yet the new MOs and CDAs nor the generation of
+  ICMPv6 error messages when no Rule matches.
 -->

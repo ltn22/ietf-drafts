@@ -3516,6 +3516,8 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
   the text.
 * References: RFC 7950 (YANG 1.1) becomes normative, since the deprecation
   rules of its Section 11 are applied.
+* Acknowledgments: the support of the SCHC Chair from IMT Atlantique and
+  Afnic is acknowledged.
 
 # Acknowledgments {#acknowledgments}
 {:numbered="false"}
@@ -3523,3 +3525,6 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
 The authors would like to thank {{{Dominique Barthel}}}, {{{Carsten Bormann}}}, {{{Ivan Martinez}}}, and {{{Alexander Pelov}}} for their careful reading and valuable inputs. A special thanks for
 {{{Joe Clarke}}}, {{{Carl Moberg}}}, {{{Tom Petch}}}, {{{Martin Thomson}}},
 and {{{Éric Vyncke}}} for their explanations and wise advice when building the model.
+
+This work has been supported by the SCHC Chair from IMT Atlantique
+and Afnic.
