@@ -594,15 +594,15 @@ caught at the SCHC Core and the ICMPv6 notification should be sent back
 from there.
 
 ~~~ aasvg
-     Device       NGW     SCHC Core                    Internet Host
+     Device               SCHC Core                    Internet Host
 
-       |           |            |    Destination Port=XXX    |
-       |           |            |<---------------------------|
-       |           |            |                            |
-       |           |            |--------------------------->|
-       |           |            | ICMPv6 Port Unreachable    |
-       |           |            |                            |
-       |           |            |                            |
+       |                        |    Destination Port=XXX    |
+       |                        |<---------------------------|
+       |                        |                            |
+       |                        |--------------------------->|
+       |                        | ICMPv6 Port Unreachable    |
+       |                        |                            |
+       |                        |                            |
 ~~~
 {: #Fig-ICMPv6-up title="Example of ICMPv6 error message sent back to the Internet"}
 
@@ -1005,6 +1005,6 @@ Data Model drafts.
 * Example of an ICMPv6 error with reverse compression: the paragraph
   introducing {{fig-example-icmpv6}} is split into a list, and the
   redundant "RFC 4443" before the citation is removed.
-* {{Fig-ICMPv6-down}}: the NGW, which the text does not refer to, is
-  removed.
+* {{Fig-ICMPv6-down}} and {{Fig-ICMPv6-up}}: the NGW, which the text
+  does not refer to, is removed.
 -->
