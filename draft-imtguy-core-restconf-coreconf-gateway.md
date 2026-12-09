@@ -57,6 +57,7 @@ informative:
   RFC4648:
   I-D.toutain-t2trg-coreconf-m2m:
   RFC6690:
+  RFC5234:
   RFC9423:
   I-D.ietf-core-yang-library:
   RFC7317:
@@ -994,7 +995,8 @@ the keys. The square brackets are percent-encoded in the request
    |        |        |
    |        |        |  </c/ietf-coreconf-well-known:>;
    |        |        |    rt="core.c.dm";sid=TBD4-1,
-   |        |        |  </c/ietf-system:>;rt="core.c.dm";sid=1700,
+   |        |        |  </c/ietf-system:>;rt="core.c.dm";
+   |        |        |    sid=1700;ft="1710";rev=20140806,
    |        |        |  </c/coreconf-m2m:>;rt="core.c.dm";
    |        |        |    sid=62000
    |        |        |
@@ -1383,10 +1385,30 @@ client retrieves the YANG module and the SID file, and knows what it can
 request: the data nodes of the module, their SIDs, and the keys of the
 lists.
 
+Two other new attributes give the information of the list of modules
+of "ietf-coreconf-well-known" ({{device-discovery}}):
+
+* "ft" lists the SIDs of the features of the module supported by the
+  device, separated by spaces. When it is absent, the device supports
+  none of the features of the module.
+
+* "rev" gives the revision of the module, written with the eight digits
+  of its date (YYYYMMDD). When it is absent, the client uses the latest
+  revision of the module.
+
+The ABNF {{RFC5234}} of these attributes, which extends the link
+extensions of {{RFC6690}}, is:
+
 ~~~~
 link-extension    = ( "sid" "=" sid )
-                    ; entry-point SID of the module
+                      ; entry-point SID of the module
+                  / ( "ft" "=" DQUOTE sid *( SP sid ) DQUOTE )
+                      ; SIDs of the supported features
+                  / ( "rev" "=" revision )
+                      ; revision of the module
 sid               = 1*DIGIT
+revision          = 8DIGIT
+                      ; YYYYMMDD
 ~~~~
 
 With the device of the examples, the links also include
@@ -1400,7 +1422,7 @@ GET /.well-known/core?rt=core.c.dm
 Content-Format: 40 (application/link-format)
 
 </c/ietf-coreconf-well-known:>;rt="core.c.dm";sid=TBD4-1,
-</c/ietf-system:>;rt="core.c.dm";sid=1700,
+</c/ietf-system:>;rt="core.c.dm";sid=1700;ft="1710";rev=20140806,
 </c/coreconf-m2m:>;rt="core.c.dm";sid=62000
 ~~~~
 {: #fig-rt-dm title="Discovery of the YANG data models"}
@@ -1425,10 +1447,11 @@ following links:
   1029, the SID of the unified datastore.
 
 * The YANG data models (rt="core.c.dm", {{rt-dm}}): one link for each
-  module of the list, and one for "ietf-coreconf-well-known" itself,
-  with the entry-point SID TBD4-1. The list does not contain this module
-  ({{device-discovery}}), but the device implements it, since it
-  answered the FETCH of TBD4. The links are those of {{fig-rt-dm}}.
+  module of the list, with its features and its revision, and one for
+  "ietf-coreconf-well-known" itself, with the entry-point SID TBD4-1.
+  The list does not contain this module ({{device-discovery}}), but the
+  device implements it, since it answered the FETCH of TBD4. The links
+  are those of {{fig-rt-dm}}.
 
 * The data node resources (rt="core.c.dn"): for each module of the
   list, the gateway takes the data nodes of its SID file, and builds the
@@ -1572,8 +1595,8 @@ This document requests IANA to:
 * register the resource type "core.c.dm" (YANG data model) in the
   "Resource Type (rt=) Link Target Attribute Values" registry
   {{RFC6690}};
-* register the "sid" attribute in the "Target Attributes" registry
-  {{RFC9423}};
+* register the "sid", "ft", and "rev" attributes in the "Target
+  Attributes" registry {{RFC9423}};
 * register the namespace
   "urn:ietf:params:xml:ns:yang:ietf-coreconf-well-known" in the "IETF
   XML Registry";
@@ -1920,6 +1943,11 @@ The Content-Formats TBD2 and TBD3 are those of
   and "Scenarios for a RESTCONF Client". The common hypotheses (device,
   conventions of the figures, sizes, SIDs of ietf-system) are given in
   the first one.
+* {{rt-dm}}: the "core.c.dm" links also carry the attributes "ft", the
+  SIDs of the supported features, and "rev", the revision of the module
+  (YYYYMMDD), taken from the list of modules; their ABNF extends the
+  link extensions of {{RFC6690}}. {{iana-considerations}}: registration
+  of "ft" and "rev".
 -->
 
 # Acknowledgments {#acknowledgments}
