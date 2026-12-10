@@ -70,6 +70,7 @@ normative:
   I-D.ietf-lpwan-architecture:
   I-D.toutain-schc-sid-allocation:
   I-D.toutain-schc-rule-action:
+  RFC9595:
 informative:
   RFC8340:
 
@@ -135,6 +136,10 @@ Overlapping rule IDs:
   starts with the bits of the shorter one, so the two could not be parsed
   without ambiguity. A new rule ID MUST NOT equal, or overlap, the rule ID
   of an existing `origin`, `valid`, `candidate`, or `invalid` rule.
+
+Trigger Rule:
+: A Rule whose matching triggers a management procedure (see
+  {{sec-action-management}}).
 
 # Applicability statement
 
@@ -1164,25 +1169,59 @@ request with 4.03 Forbidden.
 
 # Management Action {#sec-action-management}
 
-The Action `action-management` of the `ietf-schc` module
-{{I-D.toutain-schc-rfc9363bis}} follows the framework of
-{{I-D.toutain-schc-rule-action}}. It is carried by a generic `origin` Rule,
-called a trigger Rule, which ignores the values that identify an
-application, for instance its address and port. A packet matches the
-trigger Rule only when its application is unknown, so that the trigger
-Rule is the only one to match.
+A management procedure may be triggered through a matching Rule. Such a
+Rule is called a trigger Rule. The trigger Rule carries the Action
+`action-management` of the `ietf-schc` module
+{{I-D.toutain-schc-rfc9363bis}}, which follows the framework of
+{{I-D.toutain-schc-rule-action}}.
 
-The Action takes one argument: the SID of the YANG module that defines the
-management procedure to apply, which creates the Rules of the new
+The Action takes one argument: the SID of the YANG module that defines
+the management procedure to apply, which creates the Rules of the new
 application from the fields of the packet ignored by the trigger Rule.
+For the basic management defined in this document, the value is
+TBD-B-MGMT, the SID of the module ietf-schc-mgmt-basic (see
+{{sec-iana}}).
 
-When another Rule matches the packet, the application is already known
-and the Action does nothing. Otherwise, the Action starts the management
-procedure, and blocks the compression phase: the trigger Rule issues no
-residue. The packet is kept until the Rules of the application are valid,
-then compressed with them and sent. If these Rules cannot be created, the
-packet is discarded. While the procedure is in progress, the next packets
-of the application do not start it again.
+When a packet matches the trigger Rule, the residue is produced and
+becomes a candidate among the other possible residues
+({{I-D.toutain-schc-rule-action}}). The management Action:
+
+* builds a more precise Rule for the new flow;
+* checks if a similar Rule, that is a Rule with the same content
+  whatever its Rule ID, is in the `candidate` or `valid` status in the
+  SoR:
+  * if such a Rule already exists, the management procedure is aborted;
+  * otherwise, an RPC is sent to the other end to set up the more
+    precise Rule.
+
+{{Fig-trigger-rule}} gives an example. The first packet of a new flow
+matches the trigger Rule T: the SCHC Packet carries the residue of T,
+and the Core sends an RPC to set up the more precise Rule X, which
+becomes `candidate` on the Core and `valid` on the Device. A second
+packet of the flow arrives before the acknowledgment of the RPC: it
+matches T, and since X is `candidate`, the management procedure is
+aborted and only the SCHC Packet with the residue of T is sent. Once
+the acknowledgment is received, X becomes `valid` on the Core. The
+third packet matches both T and X: since X is `valid`, the management
+Action of T stops, and the residue of X, shorter than the one of T, is
+sent.
+
+~~~ aasvg
+            Device                           Core
+              |                                |<--- packet 1
+              |<------- SCHC Packet (T) -------|     (new flow)
+     X valid  |<============ RPC ==============| X candidate
+              |                                |
+              |                                |<--- packet 2
+              |<------- SCHC Packet (T) -------| X candidate:
+              |                                | action ended
+              |============= ACK =============>| X valid
+              |                                |
+              |                                |<--- packet 3
+              |<------- SCHC Packet (X) -------| X valid:
+              |                                | action ended
+~~~
+{: #Fig-trigger-rule title='Trigger Rule and creation of a more precise Rule'}
 
 # Protocol Stack {#sec-protocols}
 
@@ -1485,6 +1524,25 @@ Prefix:
 
 Reference:
 : RFC XXXX
+
+## YANG SID Registration
+
+IANA is requested to register the following SID range in the "IETF YANG
+SID Registry" {{RFC9595}}:
+
+Entry Point:
+: TBD-B-MGMT
+
+Size:
+: 50
+
+Module Name:
+: ietf-schc-mgmt-basic
+
+Reference:
+: RFC XXXX
+
+The entry point is the SID of the module ietf-schc-mgmt-basic itself.
 
 --- back
 
@@ -1914,8 +1972,22 @@ The following events do not change the status:
   universal-option draft removed.
 * {{sec-action-management}}: new section, specifying the Action
   `action-management` (trigger Rule, argument giving the SID of the
-  management module, packet kept until the Rules are valid). The module
-  revision of {{I-D.toutain-schc-rfc9363bis}} becomes 2026-12-09.
+  management module; the trigger Rule issues a residue, and the Action
+  builds a more precise Rule for the new flow and sends an RPC to set it
+  up, unless a Rule with the same content, whatever its Rule ID, is
+  already `candidate` or `valid`). The module revision of
+  {{I-D.toutain-schc-rfc9363bis}} becomes 2026-12-09.
+* Terminology: new definition of the trigger Rule, a Rule whose matching
+  triggers a management procedure.
+* {{sec-action-management}}: new figure {{Fig-trigger-rule}}, the first
+  packet of a new flow triggers the creation of a more precise Rule, a
+  second packet arriving before the acknowledgment is compressed with
+  the trigger Rule, the next ones with the new Rule, the management
+  Action stopping since the new Rule is `valid`.
+* {{sec-iana}}: new "YANG SID Registration" subsection, requesting a SID
+  range of 50 for ietf-schc-mgmt-basic, whose entry point is
+  TBD-B-MGMT, the argument of `action-management` for the basic
+  management.
 -->
 
 # Acknowledgments # {#acknowledgments}
