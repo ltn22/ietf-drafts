@@ -59,6 +59,7 @@ normative:
   I-D.ietf-schc-universal-option:
   I-D.ietf-schc-icmpv6-compression:
   I-D.ietf-schc-8824-update:
+  I-D.toutain-schc-rule-action:
 informative:
   RFC9441:
   RFC9442:
@@ -250,10 +251,11 @@ elements for a revision of this module:
   {{I-D.ietf-schc-8824-update}}, it splits the OSCORE option into subfields,
   including the ones of its Key Update (KUDOS) extension
   {{I-D.ietf-core-oscore-key-update}};
+* {{I-D.toutain-schc-rule-action}} introduces the Action of a compression
+  Rule, applied to the packets matching it;
 * {{I-D.ietf-schc-icmpv6-compression}} specifies the compression of ICMPv6
   {{RFC4443}}, with new Field IDs, Field Length functions, Matching Operators,
-  Compression Decompression Actions, and an Action applied to the packets
-  matching a Rule;
+  Compression Decompression Actions, and the ping proxy Action;
 * {{RFC9442}} uses a new RCS algorithm for SCHC over Sigfox;
 * {{I-D.toutain-schc-coreconf-management}} introduces the management of the
   Rules by the SCHC instances themselves, with management Rules, a status for
@@ -283,7 +285,7 @@ The main updates of the YANG data model defined in {{RFC9363}} are:
 * RCS algorithm: a new identity, `rcs-frag-count`, for the RCS of SCHC over
   Sigfox {{RFC9442}} (see {{last-fragment-format}}).
 * Action: a compression Rule can carry an Action, applied to the packets
-  matching it {{I-D.ietf-schc-icmpv6-compression}} (see
+  matching it {{I-D.toutain-schc-rule-action}} (see
   {{convention-for-action}}).
 * Rule management: a new feature, a new Rule nature, a Guard period, and a
   status for each Rule {{I-D.toutain-schc-coreconf-management}} (see
@@ -494,7 +496,7 @@ They are viewed as a list of `target-value` type.
 
 When a compression Rule is selected, {{RFC8724}} compresses the packet and
 sends the resulting SCHC Packet to the lower layer. An Action, introduced by
-{{I-D.ietf-schc-icmpv6-compression}}, changes this behavior: the Rule is still
+{{I-D.toutain-schc-rule-action}}, changes this behavior: the Rule is still
 selected through its entries, but the packet is handed over to the process
 named by the Action. The Action applies to the Rule as a whole, and not to a
 single entry.
@@ -503,7 +505,8 @@ The naming convention is `action-` followed by the Action name. The type is
 `action-type`. The default Action is `action-forward`: the packet is
 compressed and sent to the lower layer, as specified in {{RFC8724}}, so a Rule
 without an Action behaves as in {{RFC8724}}.
-{{I-D.ietf-schc-icmpv6-compression}} defines `action-proxy-ping`.
+{{I-D.ietf-schc-icmpv6-compression}} defines `action-proxy-ping`, and
+{{I-D.toutain-schc-coreconf-management}} defines `action-management`.
 
 ### Action Arguments {#action-arguments}
 
@@ -949,7 +952,7 @@ module ietf-schc {
      operations in fields.
      This data model applies to both compression and fragmentation.";
 
-  revision 2026-10-27 {
+  revision 2026-12-09 {
     description
       "This revision updates the data model of RFC 9363:
        - Compression Rule entries: the 'entry-universal' list, keyed
@@ -973,8 +976,8 @@ module ietf-schc {
          'cda-compress-sent' and 'cda-rev-compress-sent'.
        - Action: 'action' leaf and 'action-value' list in the
          compression Rule, 'action-type' typedef and
-         'action-base-type', 'action-forward' and
-         'action-proxy-ping' identities.
+         'action-base-type', 'action-forward',
+         'action-proxy-ping' and 'action-management' identities.
        - Rule management: 'management' feature, 'nature-management'
          nature, 'context' container with the 'guard-period' timer,
          and 'rule-status' leaf with the 'status-type' typedef and
@@ -1651,13 +1654,6 @@ module ietf-schc {
    description
      "ICMPv6 sequence number field, present in Echo Request/Reply
       message.";
- }
-
- identity fid-icmpv6-payload {
-   base fid-icmpv6-base-type;
-   description
-     "ICMPv6 payload following ICMPv6 header.
-      If payload is empty, this field exists with a length of 0.";
  }
 
   //----------------------------------
@@ -2718,16 +2714,13 @@ module ietf-schc {
 
   identity action-base-type {
     description
-      "Action applied to a packet matching a compression Rule, once
-       compression has been performed (or before decompression is
-       performed in the other direction). The default behavior of
-       RFC 8724 is to hand the SCHC Packet over to the lower layer;
-       other actions allow an intermediate entity, typically the
-       SCHC gateway, to process the packet locally instead.";
+      "Action applied to a packet matching a compression Rule. The
+       default behavior of RFC 8724 is to compress the packet and
+       to hand the SCHC Packet over to the lower layer; other
+       actions replace this behavior.";
     reference
-      "draft-ietf-schc-icmpv6-compression Static Context Header
-                Compression (SCHC) for the Internet Control Message
-                Protocol (ICMPv6) (see Section 7)";
+      "draft-toutain-schc-rule-action Actions for Static Context
+                Header Compression (SCHC) Rules";
   }
 
   identity action-forward {
@@ -2749,7 +2742,18 @@ module ietf-schc {
     reference
       "draft-ietf-schc-icmpv6-compression Static Context Header
                 Compression (SCHC) for the Internet Control Message
-                Protocol (ICMPv6) (see Section 7)";
+                Protocol (ICMPv6) (see Section 7.1)";
+  }
+
+  identity action-management {
+    base action-base-type;
+    description
+      "The packet triggers a Rule management procedure, for
+       instance the creation of the Rules of a new application.
+       The argument is the SID of the management module to use.";
+    reference
+      "draft-toutain-schc-coreconf-management CORECONF Rule
+                management for SCHC";
   }
 
   typedef action-type {
@@ -2813,10 +2817,9 @@ module ietf-schc {
       type action-type;
       default "schc:action-forward";
       description
-        "Action to be applied to a packet matching this Rule, after
-         compression or before decompression. When absent, the
-         packet is sent to the lower layer as specified in
-         RFC 8724.";
+        "Action to be applied to a packet matching this Rule. When
+         absent, the packet is compressed and sent to the lower
+         layer as specified in RFC 8724.";
     }
 
     list action-value {
@@ -3160,7 +3163,7 @@ module ietf-schc {
   }
 }
 ~~~
-{: #Fig-schc title="SCHC YANG Data Model" sourcecode-name="ietf-schc@2026-10-27.yang" sourcecode-markers="true"}
+{: #Fig-schc title="SCHC YANG Data Model" sourcecode-name="ietf-schc@2026-12-09.yang" sourcecode-markers="true"}
 
 # IANA Considerations {#iana-considerations}
 
@@ -3480,9 +3483,9 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
   exist in the Set of Rules. Only the Rules with `status-valid` can be used for
   compression and fragmentation. Management Rules are always valid.
 * YANG Data Model: the module of RFC 9363 is replaced by the revision
-  `ietf-schc@2026-10-27`.
+  `ietf-schc@2026-12-09`.
 * YANG Data Model: the working revisions of the module are merged into a
-  single revision, 2026-10-27, followed by the 2023-03-01 revision of
+  single revision, 2026-12-09, followed by the 2023-03-01 revision of
   RFC 9363. The module passes `pyang --ietf` (canonical order of the
   statements, description of `guard-period`).
 * Rule status: new `status-origin`, derived from `status-valid`, for the Rules
@@ -3516,6 +3519,19 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
   the text.
 * References: RFC 7950 (YANG 1.1) becomes normative, since the deprecation
   rules of its Section 11 are applied.
+* Action: the Action is introduced by {{I-D.toutain-schc-rule-action}},
+  and {{I-D.ietf-schc-icmpv6-compression}} only defines the ping proxy
+  Action (Introduction, {{convention-for-action}}, references). In the YANG
+  module, `action-base-type` refers to {{I-D.toutain-schc-rule-action}},
+  and its description and the one of the `action` leaf no longer state
+  that the Action is applied after compression.
+* YANG Data Model: the `fid-icmpv6-payload` identity is removed, the
+  generic `fid-payload` is used instead. The fragmentation parameters
+  stay direct children of the Rule, as in RFC 9363, so that the module of
+  {{RFC9441}} remains valid.
+* Action: new `action-management` identity, defined by
+  {{I-D.toutain-schc-coreconf-management}}, whose argument is the SID of
+  the management module to use.
 * Acknowledgments: the support of the SCHC Chair from IMT Atlantique and
   Afnic is acknowledged.
 

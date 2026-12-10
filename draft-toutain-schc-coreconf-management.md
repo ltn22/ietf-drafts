@@ -69,6 +69,7 @@ normative:
   RFC8613:
   I-D.ietf-lpwan-architecture:
   I-D.toutain-schc-sid-allocation:
+  I-D.toutain-schc-rule-action:
 informative:
   RFC8340:
 
@@ -714,7 +715,7 @@ No other traffic uses this stack.
 ## CORECONF Interface
 
 {{RFC9363}} defines a YANG Data Model for SCHC Rules, updated by
-{{I-D.toutain-schc-rfc9363bis}} (module revision 2026-10-27). This document uses
+{{I-D.toutain-schc-rfc9363bis}} (module revision 2026-12-09). This document uses
 the updated model. SCHC Instance Management MUST use FETCH to read a rule and
 iPATCH to create a full rule or delete a rule, and RPCs to generate specific rules depending
 on RPC parameters, such as the RPCs of the "`ietf-schc-mgmt-basic`" module
@@ -1160,6 +1161,28 @@ RES:  2.04 Changed
 
 A node that is not allowed to reset the SoR of the other node refuses the
 request with 4.03 Forbidden.
+
+# Management Action {#sec-action-management}
+
+The Action `action-management` of the `ietf-schc` module
+{{I-D.toutain-schc-rfc9363bis}} follows the framework of
+{{I-D.toutain-schc-rule-action}}. It is carried by a generic `origin` Rule,
+called a trigger Rule, which ignores the values that identify an
+application, for instance its address and port. A packet matches the
+trigger Rule only when its application is unknown, so that the trigger
+Rule is the only one to match.
+
+The Action takes one argument: the SID of the YANG module that defines the
+management procedure to apply, which creates the Rules of the new
+application from the fields of the packet ignored by the trigger Rule.
+
+When another Rule matches the packet, the application is already known
+and the Action does nothing. Otherwise, the Action starts the management
+procedure, and blocks the compression phase: the trigger Rule issues no
+residue. The packet is kept until the Rules of the application are valid,
+then compressed with them and sent. If these Rules cannot be created, the
+packet is discarded. While the procedure is in progress, the next packets
+of the application do not start it again.
 
 # Protocol Stack {#sec-protocols}
 
@@ -1889,6 +1912,10 @@ The following events do not change the status:
   Chair and Claude were added to the acknowledgments.
 * Reference to {{I-D.toutain-schc-rfc9363bis}} added, and to the
   universal-option draft removed.
+* {{sec-action-management}}: new section, specifying the Action
+  `action-management` (trigger Rule, argument giving the SID of the
+  management module, packet kept until the Rules are valid). The module
+  revision of {{I-D.toutain-schc-rfc9363bis}} becomes 2026-12-09.
 -->
 
 # Acknowledgments # {#acknowledgments}
