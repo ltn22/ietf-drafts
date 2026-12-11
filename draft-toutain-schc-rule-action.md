@@ -45,24 +45,28 @@ informative:
 --- abstract
 
 In the SCHC framework, selecting a compression Rule triggers the
-compression of the packet and the transmission of the resulting SCHC
-Packet to the other end. This document introduces the Action of a Rule,
-which extends this behavior: the Rule is still selected through its
-Matching Operators, and then the packet is handed over to a local
-process named by the Action. Depending on the Action, the compression
-is either stopped, or continues and the SCHC Packet is still sent. An
-Action can be used to answer on behalf of a Device, for instance a ping
-proxy where the SCHC Core answers ICMPv6 Echo Requests, or to trigger
-Rule management functions.
+compression of the packet, and the best compression result is sent to
+the other end. This document introduces the Rule Action, which extends
+this behavior: after the matching phase, when a Rule is selected, the
+packet is handed over to a local process named by the Action. Depending
+on the Action, the compression is either stopped, or continues and the
+SCHC Packet is still sent. An Action can be used to answer on behalf of
+a Device, for instance a ping proxy where the SCHC Core answers ICMPv6
+Echo Requests, or to trigger Rule management functions.
 
 --- middle
 
 # Introduction {#introduction}
 
-In SCHC {{RFC8724}}, a compression Rule plays two roles. Its Matching
-Operators select the Rule for an incoming packet, and its
-Compression/Decompression Actions build the SCHC Packet, which is then
-sent to the other end.
+In SCHC {{RFC8724}}, the compression is composed of several phases:
+
+* the matching phase, where the Target Values of a Rule are compared to
+  the Field Values of the packet through the Matching Operators;
+* if all the fields of the Rule match the fields of the packet, the Rule
+  is selected, and its Compression/Decompression Actions (CDAs) produce
+  a SCHC Packet;
+* among all the SCHC Packets produced, the sender chooses the best one,
+  which is generally the shortest one.
 
 The motivation of the Action is to add a treatment once the matching
 phase has selected the Rule. Depending on the result of the Action,
@@ -91,15 +95,14 @@ creation of a more specific Rule, which sets these values.
 
 This document reuses the terminology of {{RFC8724}}.
 
-Action:
+Rule Action:
 : The process applied to a packet that matches a compression Rule. The
   Action applies to the Rule as a whole, and not to a single entry.
 
-# Action of a Rule {#action}
+# Rule Action {#action}
 
-A compression Rule MAY include an Action. A Rule matches a packet
-through the Matching Operators of its entries, as specified in
-{{RFC8724}}. Once a Rule matches the packet, the packet is handed over
+A compression Rule MAY include an Action. Once a Rule matches the packet, 
+the packet is handed over
 to the process named by its Action.
 
 The default Action is `action-forward`: the packet is compressed and the
@@ -119,11 +122,11 @@ The other Actions fall into two categories:
 
 The definition of an Action MUST state to which category it belongs.
 
-When the Matching Operators of several Rules match the packet, the
-Actions of all these Rules are applied. The residues issued by the
-Actions allowed to create one, including `action-forward`, take part in
-the selection process, so that only one residue, for instance the
-shortest one, is sent to the other end.
+The compression process MUST check all the Rules that carry a Rule
+Action, so that the Rule Actions of all the matching Rules are applied.
+When the Rule Actions issue a residue, including `action-forward`, each
+of these Rules produces a SCHC Packet, and only one of them is sent to
+the other end, generally the shortest one (see {{introduction}}).
 
 ## Action Arguments {#action-arguments}
 
@@ -231,7 +234,7 @@ This document has no IANA actions.
 <!--
 # Changes {#changes}
 
-* Initial version. The Action of a Rule and the ping proxy example come
+* Initial version. The Rule Action and the ping proxy example come
   from the "Device is pinged" section of
   {{I-D.ietf-schc-icmpv6-compression}}, since the Action is not
   specific to ICMPv6. The Action is described independently of ICMPv6
@@ -291,6 +294,19 @@ This document has no IANA actions.
   {{I-D.toutain-schc-coreconf-management}}, which defines it.
 * {{acknowledgments}}: the support of the SCHC Chair from IMT Atlantique
   and Afnic is acknowledged.
+* Abstract: the Action applies after the matching phase, when a Rule is
+  selected, instead of referring only to the Matching Operators. The
+  best compression result is sent to the other end.
+* The concept is called Rule Action everywhere (Abstract,
+  {{terminology}}, title of {{action}}), instead of Action of a Rule.
+* {{introduction}}: the compression is described as several phases
+  (matching, production of the SCHC Packets by the CDAs of the selected
+  Rules, choice of the best SCHC Packet), instead of the two roles of a
+  Rule.
+* {{action}}: the compression process MUST check all the Rules that
+  carry a Rule Action, so that the Rule Actions of all the matching
+  Rules are applied. When several of them issue a residue, only one of
+  the SCHC Packets produced is sent, generally the shortest one.
 -->
 
 # Acknowledgments {#acknowledgments}

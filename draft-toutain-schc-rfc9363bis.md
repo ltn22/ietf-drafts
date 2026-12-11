@@ -139,7 +139,7 @@ when, and only when, they appear in all capitals, as shown here.
 This section defines the terminology and acronyms used in this document.
 It extends the terminology of {{RFC8376}}.
 
-Action:
+Rule Action:
 : Processing applied to a packet matching a compression Rule. By default, the
   packet is compressed and forwarded.
 
@@ -251,8 +251,8 @@ elements for a revision of this module:
   {{I-D.ietf-schc-8824-update}}, it splits the OSCORE option into subfields,
   including the ones of its Key Update (KUDOS) extension
   {{I-D.ietf-core-oscore-key-update}};
-* {{I-D.toutain-schc-rule-action}} introduces the Action of a compression
-  Rule, applied to the packets matching it;
+* {{I-D.toutain-schc-rule-action}} introduces the Rule Action, applied
+  to the packets matching a compression Rule;
 * {{I-D.ietf-schc-icmpv6-compression}} specifies the compression of ICMPv6
   {{RFC4443}}, with new Field IDs, Field Length functions, Matching Operators,
   Compression Decompression Actions, and the ping proxy Action;
@@ -284,8 +284,8 @@ The main updates of the YANG data model defined in {{RFC9363}} are:
   (see {{convention-for-compression-decompression-actions}}).
 * RCS algorithm: a new identity, `rcs-frag-count`, for the RCS of SCHC over
   Sigfox {{RFC9442}} (see {{last-fragment-format}}).
-* Action: a compression Rule can carry an Action, applied to the packets
-  matching it {{I-D.toutain-schc-rule-action}} (see
+* Rule Action: a compression Rule can carry a Rule Action, applied to
+  the packets matching it {{I-D.toutain-schc-rule-action}} (see
   {{convention-for-action}}).
 * Rule management: a new feature, a new Rule nature, a Guard period, and a
   status for each Rule {{I-D.toutain-schc-coreconf-management}} (see
@@ -492,14 +492,14 @@ The naming convention is `cda-` followed by the CDA name.
 Currently no CDA requires arguments, but some CDAs may require one or several arguments in the future.
 They are viewed as a list of `target-value` type.
 
-## Convention for Action {#convention-for-action}
+## Convention for Rule Action {#convention-for-action}
 
-When a compression Rule is selected, {{RFC8724}} compresses the packet and
-sends the resulting SCHC Packet to the lower layer. An Action, introduced by
-{{I-D.toutain-schc-rule-action}}, changes this behavior: the Rule is still
-selected through its entries, but the packet is handed over to the process
-named by the Action. The Action applies to the Rule as a whole, and not to a
-single entry.
+When a compression Rule is selected, {{RFC8724}} compresses the packet
+and sends the resulting SCHC Packet to the lower layer. A Rule Action,
+introduced by {{I-D.toutain-schc-rule-action}}, changes this behavior:
+the Rule is still selected through its entries, but the packet is handed
+over to the process named by the Action. The Action applies to the Rule
+as a whole, and not to a single entry.
 
 The naming convention is `action-` followed by the Action name. The type is
 `action-type`. The default Action is `action-forward`: the packet is
@@ -3420,8 +3420,8 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
 * Introduction: why this document is a revision and not an augmentation of
   RFC 9363 (new key of the compression entries). The universal options are a
   new format of the entries, not an augmentation.
-* Terminology: new terms Action, Entry Index, Guard Period, Management Rule,
-  Rule Status, Space ID, and Universal Option.
+* Terminology: new terms Entry Index, Guard Period, Management Rule,
+  Rule Action, Rule Status, Space ID, and Universal Option.
 * SCHC Rules: fields are also specified by the Universal Option and ICMPv6
   compression documents.
 * SCHC Rules: the management can also be selected with a feature statement;
@@ -3446,11 +3446,12 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
   `mo-rev-rule-match`.
 * Convention for Compression Decompression Actions: new CDAs
   `cda-compress-sent` and `cda-rev-compress-sent`.
-* New section "Convention for Action": `action-forward` is the default
-  Action, carried in the `action` leaf, with its arguments in `action-value`.
-* Conventions for Field Length, Matching Operator, CDA, and Action: the new
-  identities are listed, and their behavior is described in the documents
-  that define them.
+* New section "Convention for Rule Action": `action-forward` is the
+  default Action, carried in the `action` leaf, with its arguments in
+  `action-value`.
+* Conventions for Field Length, Matching Operator, CDA, and Rule Action:
+  the new identities are listed, and their behavior is described in the
+  documents that define them.
 * New section "Main Updates from RFC 9363": main updates of the YANG data
   model, with the sections describing them and references to the ICMPv6
   compression and CORECONF management documents.
@@ -3519,12 +3520,14 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
   the text.
 * References: RFC 7950 (YANG 1.1) becomes normative, since the deprecation
   rules of its Section 11 are applied.
-* Action: the Action is introduced by {{I-D.toutain-schc-rule-action}},
-  and {{I-D.ietf-schc-icmpv6-compression}} only defines the ping proxy
-  Action (Introduction, {{convention-for-action}}, references). In the YANG
-  module, `action-base-type` refers to {{I-D.toutain-schc-rule-action}},
-  and its description and the one of the `action` leaf no longer state
-  that the Action is applied after compression.
+* Rule Action: the Rule Action is introduced by
+  {{I-D.toutain-schc-rule-action}}, and
+  {{I-D.ietf-schc-icmpv6-compression}} only defines the ping proxy
+  Action (Introduction, {{convention-for-action}}, references). In the
+  YANG module, `action-base-type` refers to
+  {{I-D.toutain-schc-rule-action}}, and its description and the one of
+  the `action` leaf no longer state that the Action is applied after
+  compression.
 * YANG Data Model: the `fid-icmpv6-payload` identity is removed, the
   generic `fid-payload` is used instead. The fragmentation parameters
   stay direct children of the Rule, as in RFC 9363, so that the module of

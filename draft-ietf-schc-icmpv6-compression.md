@@ -525,7 +525,7 @@ carries no useful information. An optimization avoids using the
 constrained link: the SCHC Core can act as a proxy and answer the
 Echo Request on behalf of the Device. Moreover, the Identifier and
 Sequence Number fields compress poorly when the sender is unaware of
-the compression scheme. This behavior relies on the Action of a Rule
+the compression scheme. This behavior relies on the Rule Action
 defined in {{I-D.toutain-schc-rule-action}}, which hands the packet over
 to a local process once the Rule matches, instead of compressing it.
 This document specifies the Action `action-proxy-ping`.
@@ -942,7 +942,7 @@ Data Model drafts.
   (`Fig-icmp-error2`, `Fig-icmp-error3`), now covered by {{newMO}} and
   {{fig-example-icmpv6}}, which are referenced instead.
 * {{DeviceIsPinged}} ("Device is pinged"): new section copied from {{I-D.toutain-schc-rfc9363bis}}, describing the
-  Action of a Rule (`action`, `action-value`, `action-forward`,
+  Rule Action (`action`, `action-value`, `action-forward`,
   `action-proxy-ping`) with the ping proxy example; the reference to the
   entry-index column and short names of the other draft was reworded, and the
   reference to the draft-barthel-lpwan-oam-schc draft was removed.
@@ -960,7 +960,7 @@ Data Model drafts.
   lists every YANG element related to this document (Field IDs, MOs, CDAs),
   stating that the complete module is in {{I-D.toutain-schc-rfc9363bis}}.
 * Authors: added Marion Dumay as the last co-author.
-* {{DeviceIsPinged}}: the Action of a Rule (`action`, `action-value`,
+* {{DeviceIsPinged}}: the Rule Action (`action`, `action-value`,
   `action-forward`, `action-proxy-ping`) and the ping proxy example were
   moved to a new draft, draft-toutain-schc-rule-action, since the Action
   is not specific to ICMPv6; the section only keeps the Rule for a ping
@@ -969,7 +969,7 @@ Data Model drafts.
   Action identities.
 * {{proxy-ping}}: the specification of `action-proxy-ping` (argument,
   example Rule, `action-proxy-ping` identity and security) is back in
-  this document. The Action of a Rule (`action`, `action-value`,
+  this document. The Rule Action (`action`, `action-value`,
   `action-forward`) stays in {{I-D.toutain-schc-rule-action}}.
 * {{proxy-ping}}: the behavior of `action-proxy-ping` is specified here
   normatively, without referring to the description of
@@ -1007,4 +1007,6 @@ Data Model drafts.
   redundant "RFC 4443" before the citation is removed.
 * {{Fig-ICMPv6-down}} and {{Fig-ICMPv6-up}}: the NGW, which the text
   does not refer to, is removed.
+* {{proxy-ping}}: the concept is called Rule Action, instead of Action
+  of a Rule.
 -->
