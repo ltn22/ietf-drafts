@@ -30,6 +30,7 @@ author:
     name: Ana Minaburo
     org: "Consultant"
     country: "France"
+    email: anaminaburo@gmail.com
 
 normative:
   I-D.toutain-schc-rfc9363bis:
@@ -307,6 +308,7 @@ This document has no IANA actions.
   carry a Rule Action, so that the Rule Actions of all the matching
   Rules are applied. When several of them issue a residue, only one of
   the SCHC Packets produced is sent, generally the shortest one.
+* Authors: email address of Ana Minaburo added.
 -->
 
 # Acknowledgments {#acknowledgments}
