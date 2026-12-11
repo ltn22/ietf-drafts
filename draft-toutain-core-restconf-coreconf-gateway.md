@@ -1,7 +1,7 @@
 ---
 title: "A RESTCONF/CORECONF Gateway"
 abbrev: "RESTCONF-CORECONF Gateway"
-docname: draft-imtguy-core-restconf-coreconf-gateway-00
+docname: draft-toutain-core-restconf-coreconf-gateway-00
 category: std
 ipr: trust200902
 submissiontype: IETF
@@ -1539,7 +1539,7 @@ module ietf-coreconf-well-known {
   revision 2026-12-04 {
     description
       "Initial revision.";
-    reference "draft-imtguy-core-restconf-coreconf-gateway";
+    reference "draft-toutain-core-restconf-coreconf-gateway";
   }
 
   typedef revision-identifier {
@@ -1950,6 +1950,9 @@ The Content-Formats TBD2 and TBD3 are those of
   of "ft" and "rev".
 * {{acknowledgments}}: the support of the SCHC Chair from IMT Atlantique
   and Afnic is acknowledged.
+* The draft is renamed draft-toutain-core-restconf-coreconf-gateway
+  (was draft-imtguy-core-restconf-coreconf-gateway), also in the
+  reference of the revision of the YANG module.
 -->
 
 # Acknowledgments {#acknowledgments}

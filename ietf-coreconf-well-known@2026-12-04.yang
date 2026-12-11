@@ -24,7 +24,7 @@ module ietf-coreconf-well-known {
   revision 2026-12-04 {
     description
       "Initial revision.";
-    reference "draft-imtguy-core-restconf-coreconf-gateway";
+    reference "draft-toutain-core-restconf-coreconf-gateway";
   }
 
   typedef revision-identifier {
