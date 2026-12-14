@@ -15,18 +15,37 @@ module coreconf-m2m {
 
   description
     "YANG data model for a generic M2M CoMI weather station.
-     This model defines the operational state data for sensor readings.";
+     This model defines the operational state data for sensor readings.
+
+     The key words 'MUST', 'MUST NOT', 'REQUIRED', 'SHALL', 'SHALL
+     NOT', 'SHOULD', 'SHOULD NOT', 'RECOMMENDED', 'NOT RECOMMENDED',
+     'MAY', and 'OPTIONAL' in this document are to be interpreted as
+     described in BCP 14 (RFC 2119) (RFC 8174) when, and only when,
+     they appear in all capitals, as shown here.";
 
   revision 2026-12-14 {
     description
-      "Make quantity/value writable (config true): an actuator is driven
-       by an iPATCH of it. quantity/timestamp and
-       quantity/timestamp-source stay config false.
-       Add the features statistics, history, sensor-alert and actuator,
+      "quantity/value is state (config false). An actuator is driven by
+       an iPATCH of the new leaf quantity/command, which only exists for
+       the types that also have the new base actuator-type.
+       The characteristics are state (config false): they are set by the
+       configuration of the device and only read through this model.
+       sensor-alert/t-min and t-max become int64, the type of
+       quantity/value they are compared with.
+       Add the features statistics, history, sensor-alert, actuator
+       and characteristics,
        so that a device declares what it implements.
        Replace the must statement of history/step, which referenced the
        config false bootstrap/minimal-step from a configuration node, by
-       the same requirement in the description.";
+       the same requirement in the description.
+       A history/time-period of 0 means no time limit.
+       Add step and precision to the time series of the history
+       notification, for a series whose history/step or
+       history/precision has been modified. A series keeps one step and
+       one precision: it is sent when one of them changes.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-09-01 {
@@ -37,6 +56,9 @@ module coreconf-m2m {
        nesting them under quantity conflated two different lifetimes and
        cost one extra level of delta encoding on every statistics access.
        This reverts the nesting introduced in revision 2026-03-29.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-08-28 {
@@ -55,6 +77,9 @@ module coreconf-m2m {
        notification-parameters/sensor-alert to notification-parameters:
        it was defined identically in both containers, and a single
        CON/NON cadence now applies to both notification streams.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-08-24 {
@@ -99,26 +124,41 @@ module coreconf-m2m {
        and sensor-alert/target are again keyed on type alone, and the id
        leaf is removed from all three lists (only one transducer per
        type is supported).";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-06-07 {
     description
       "Add humidity-sensor-temperature and compass-heading transducer-type identities.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-05-26 {
     description
       "Add check-interval leaf to history and sensor-alert notification parameters.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-03-29 {
     description
       "Move container statistics inside container quantity.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-03-25 {
     description
       "Add dampening leaf to sensor-alert notification parameters.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-03-23 {
@@ -127,17 +167,26 @@ module coreconf-m2m {
        Add must constraint t-min < t-max on sensor-alert.
        Add timestamp-source enum in quantity to indicate timestamp origin
        (source = timestamped by the sensor, receiver = timestamped on receipt).";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-03-22 {
     description
       "Rename branch measurement to transducer
        (container, list, identity, notification).";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-03-08 {
     description
       "Module renamed to coreconf-m2m for generic M2M CoMI use.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-03-02 {
@@ -150,11 +199,17 @@ module coreconf-m2m {
        - Removed tilt from fixed state (now a measurement type).
        - Removed legacy RPCs (subscribe, get-stats) in favor of CoMI/Observe.
        - Cleaned up measurement lists and notifications.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   revision 2026-02-27 {
     description
       "Initial revision for testing.";
+    reference
+      "draft-toutain-t2trg-coreconf-m2m: CORECONF for Machine-to-Machine
+       Communication";
   }
 
   /* ------------------------------------------------------------------ */
@@ -223,6 +278,12 @@ module coreconf-m2m {
        notifications.";
   }
 
+  feature characteristics {
+    description
+      "The device serves its static description, the characteristics
+       container.";
+  }
+
   feature actuator {
     description
       "The device has actuators: transducers of category actuator or
@@ -233,6 +294,13 @@ module coreconf-m2m {
   /* ------------------------------------------------------------------ */
   /* Measurement-type identity hierarchy                                  */
   /* ------------------------------------------------------------------ */
+
+  identity actuator-type {
+    description
+      "Second base of the identity of a transducer type that a client
+       commands: such an identity has both bases, transducer-type and
+       actuator-type. Only these transducers have quantity/command.";
+  }
 
   identity transducer-type {
     description
@@ -263,6 +331,8 @@ module coreconf-m2m {
   /* ------------------------------------------------------------------ */
 
   grouping transducers-list {
+    description
+      "The list of the transducers a notification reports on.";
     list time-series {
       key "type";
       description
@@ -388,8 +458,12 @@ module coreconf-m2m {
   /* ------------------------------------------------------------------ */
 
   container characteristics {
+    if-feature "characteristics";
+    config false;
     description
-      "Static descriptive information about the device.";
+      "Static descriptive information about the device. It is set by the
+       configuration of the device, by means outside this model: a
+       client only reads it.";
 
     uses geo:geo-location {
       description
@@ -486,21 +560,32 @@ module coreconf-m2m {
 
         leaf value {
           type int64;
+          config false;
           description
-            "The current raw integer value of the transducer. A client
-             writes it only on a transducer of category actuator or
-             sensor-actuator; on a sensor the device refuses the write.";
+            "The current raw integer value of the transducer: what is
+             measured. An actuator that cannot measure its state reports
+             here the last command it accepted.";
+        }
+
+        leaf command {
+          when "derived-from(../../type, 'ccm2m:actuator-type')";
+          if-feature "actuator";
+          type int64;
+          description
+            "The raw value that a client asks an actuator to take, with
+             the unit and the precision of value. Only the client writes
+             it: it stays as written when value differs from it (the
+             actuator is moving, is blocked, or was moved by hand).";
         }
 
         leaf timestamp {
-          config false;
           type uint64;
           units "seconds";
+          config false;
           description "Epoch timestamp (seconds) of the last transducer update.";
         }
 
         leaf timestamp-source {
-          config false;
           type enumeration {
             enum source {
               value 0;
@@ -513,6 +598,7 @@ module coreconf-m2m {
                 "The timestamp was applied by the receiver upon message arrival.";
             }
           }
+          config false;
           description
             "Indicates the origin of the timestamp associated with this measurement.";
         }
@@ -602,7 +688,9 @@ module coreconf-m2m {
           leaf time-period {
             type uint32;
             units "seconds";
-            description "Duration of the time window covered by the history buffer.";
+            description
+              "Duration of the time window covered by the history buffer.
+               0 means no time limit.";
           }
 
           leaf encoding {
@@ -625,11 +713,11 @@ module coreconf-m2m {
 
         container sensor-alert {
           if-feature "sensor-alert";
-          description "Parameters for threshold-based sensor-alert notifications.";
 
           must "not(t-min and t-max) or t-min < t-max" {
             error-message "t-min must be strictly less than t-max.";
           }
+          description "Parameters for threshold-based sensor-alert notifications.";
 
           leaf active {
             type boolean;
@@ -640,14 +728,14 @@ module coreconf-m2m {
           }
 
           leaf t-min {
-            type int32;
+            type int64;
             description
               "Minimum threshold value. A sensor-alert is raised when the
                transducer value falls below this value.";
           }
 
           leaf t-max {
-            type int32;
+            type int64;
             description
               "Maximum threshold value. A sensor-alert is raised when the
                transducer value exceeds this value.";
@@ -657,8 +745,8 @@ module coreconf-m2m {
             type uint8 {
               range "0..100";
             }
-            default 5;
             units "percent";
+            default 5;
             description
               "Hysteresis applied to threshold crossings, expressed as a
                percentage of the threshold value.";
@@ -666,8 +754,8 @@ module coreconf-m2m {
 
           leaf dampening {
             type uint32;
-            default 0;
             units "milliseconds";
+            default 0;
             description
               "Minimum time that must elapse between two consecutive sensor-alert
                notifications for the same transducer.  A new alert is suppressed
@@ -728,6 +816,24 @@ module coreconf-m2m {
 
     uses transducers-list {
       augment "time-series" {
+        description
+          "The state of the series that the history notification builds.";
+        leaf step {
+          type uint32;
+          units "seconds";
+          description
+            "Time between two values of this series, given only when it
+             is not the one the device started with: history/step has
+             been modified. Absent: the original one.";
+        }
+        leaf precision {
+          type uint8;
+          description
+            "Decimal places of the values of this series, given only when
+             they are not the ones the device started with:
+             history/precision has been modified. Absent: the original
+             ones.";
+        }
         container internal {
           description "Internal operational state for this time-series entry.";
           leaf last-update {
@@ -762,6 +868,7 @@ module coreconf-m2m {
         type identityref {
           base transducer-type;
         }
+        description "Transducer type of the alert.";
       }
 
       leaf value {
