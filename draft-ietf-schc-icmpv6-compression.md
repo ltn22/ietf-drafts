@@ -223,7 +223,7 @@ messages. Examples of ICMP message compression Rules are given in
 
 ## New FID {#new-fid}
 
-This document introduces eight new Field IDs for ICMPv6
+This document introduces seven new Field IDs for ICMPv6
 {{RFC4443}}:
 
 * `fid-icmpv6-type`, `fid-icmpv6-code`, `fid-icmpv6-checksum`:
@@ -232,7 +232,6 @@ This document introduces eight new Field IDs for ICMPv6
 * `fid-icmpv6-pointer`: present in the Parameter Problem message.
 * `fid-icmpv6-identifier`, `fid-icmpv6-sequence`: present in the
   Echo Request/Reply message.
-* `fid-icmpv6-payload`: the data following the ICMPv6 header.
 
 Two more generic Field IDs, not specific to ICMPv6, are defined
 alongside them in the `ietf-schc` module
@@ -406,10 +405,10 @@ the ICMPv6 message. Then:
 | 11 | icmpv6-code | 8 | 1 | Dw | \[0,1\] | match-mapping | mapping-sent |
 | 12 | icmpv6-checksum | 16 | 1 | Dw | - | ignore | compute |
 | 13 | unused | 32 | 1 | Dw | 0 | ignore | not-sent |
-| 14 | icmpv6-payload | variable-bits | 1 | Dw | 0 | rev-rule-match | rev-compress-sent |
+| 14 | payload | variable-bits | 1 | Dw | 0 | rev-rule-match | rev-compress-sent |
 {: #fig-example-icmpv6 title="ICMPv6 Error Compressed Against a Reverse-Direction Rule"}
 
-The bytes following the `unused` entry are assigned to `icmpv6-payload` and
+The bytes following the `unused` entry are assigned to `payload` and
 contain the original (invoking) header. If a Rule in the context
 matches that payload, compression applies to it as well.
 
@@ -473,7 +472,7 @@ bytes (absent). Therefore, Identifier is elided with the not-sent CDA,
 Sequence Number is transmitted on 3 bits with the LSB CDA and no Data is
 transmitted.
 
-The data part is defined in the rule through the ICMPv6 Payload field.
+The data part is defined in the rule through the `payload` field.
 The payload can be sent as a residue with a value-sent. It is also
 possible to elide the data by setting them in the Target Value and use a
 not-sent CDA.
@@ -506,7 +505,7 @@ allowing a serie of 255 consecutive pings.
 | 13 | icmpv6-checksum | 16 | 1 | Dw |  | ignore | compute-* |  |
 | 14 | icmpv6-identifier | 16 | 1 | Bi | 0 | ignore | not-sent |  |
 | 15 | icmpv6-sequence | 16 | 1 | Bi | 0 | MSB(13) | LSB | 3 |
-| 16 | icmpv6-payload | remaining | 1 | Bi | 0 | ignore | value-sent | data*8 |
+| 16 | payload | remaining | 1 | Bi | 0 | ignore | value-sent | data*8 |
 {: #Fig-ping-up title="Example of compression rule for a ping from the device"}
 
 The transmission cost of the Echo Request message is therefore the size
@@ -721,7 +720,7 @@ code as residue to the device.
 | 11 | icmpv6-code | 8 | 1 | Dw | \[0, 1\] | match-mapping | mapping-sent | 1 |
 | 12 | icmpv6-checksum | 16 | 1 | Dw |  | ignore | compute-* |  |
 | 13 | unused | 32 | 1 | Dw | 0 | ignore | not-sent |  |
-| 14 | icmpv6-payload | remaining | 1 | Dw | 0 | ignore | not-sent | 0 |
+| 14 | payload | remaining | 1 | Dw | 0 | ignore | not-sent | 0 |
 {: #Fig-icmp-error1 title="Example of compression rule for a ICMP error to a device"}
 
 The compression of the offending packet in the reverse direction relies
@@ -746,7 +745,6 @@ ones ({{new-fid}}):
 * `fid-icmpv6-type`, `fid-icmpv6-code`, `fid-icmpv6-checksum`,
   `fid-icmpv6-mtu`, `fid-icmpv6-pointer`, `fid-icmpv6-identifier`,
   `fid-icmpv6-sequence`: the fields of the ICMPv6 header.
-* `fid-icmpv6-payload`: the ICMPv6 payload, parsed as a specific field.
 * `fid-unused`: skips an unused part of a header.
 * `fid-payload`: the trailing payload of the packet, which uses the
   `fl-remaining` Field Length function of
@@ -1009,4 +1007,8 @@ Data Model drafts.
   does not refer to, is removed.
 * {{proxy-ping}}: the concept is called Rule Action, instead of Action
   of a Rule.
+* {{new-fid}}: `fid-icmpv6-payload` is removed, as in the `ietf-schc`
+  module; the data following the ICMPv6 header is described by the
+  generic `fid-payload` (seven new ICMPv6 Field IDs instead of
+  eight), also in the examples and the YANG Data Model section.
 -->
