@@ -3,7 +3,7 @@ v: 3
 
 title: CORECONF Rule management for SCHC
 abbrev: SCHC for CoAP
-docname: draft-toutain-schc-coreconf-management-02
+docname: draft-toutain-schc-coreconf-management-03
 ipr: trust200902
 
 v3xml2rfc:
@@ -97,7 +97,7 @@ compressed, decompressed, fragmented or reassembled.
 This document adds a fourth type of Rules, called management rules, which have
 the power to add or delete Rules in the SoR. The nature of these Rules is
 defined in the SCHC YANG Data Model of {{I-D.toutain-schc-rfc9363bis}} (module
-revision 2026-10-27).
+revision 2026-12-14).
 
 This document focuses on the usage of the CoAP Management Interface (CORECONF)
 to manage the SoR of a SCHC instance. CORECONF relies on {{RFC9254}}, which
@@ -720,7 +720,7 @@ No other traffic uses this stack.
 ## CORECONF Interface
 
 {{RFC9363}} defines a YANG Data Model for SCHC Rules, updated by
-{{I-D.toutain-schc-rfc9363bis}} (module revision 2026-12-09). This document uses
+{{I-D.toutain-schc-rfc9363bis}} (module revision 2026-12-14). This document uses
 the updated model. SCHC Instance Management MUST use FETCH to read a rule and
 iPATCH to create a full rule or delete a rule, and RPCs to generate specific rules depending
 on RPC parameters, such as the RPCs of the "`ietf-schc-mgmt-basic`" module
@@ -880,7 +880,7 @@ Example: creation of Rule 9/4, whose first entry is the IPv6 Version.
 
 #### Deleting a rule
 
-The target of the iPATCH request is the rule, and the value is null.
+The target of the iPATCH request is the rule, and the value is CBOR `undefined`.
 
 Example: deletion of Rule 7/8.
 
@@ -888,7 +888,7 @@ Example: deletion of Rule 7/8.
   REQ: iPATCH /c
        (Content-Format: application/yang-instances+cbor-seq)
   {
-    ["rule", 7, 8]: null
+    ["rule", 7, 8]: undefined
   }
 
   RES: 2.04 Changed
@@ -945,7 +945,7 @@ Examples:
   REQ: iPATCH /c
        (Content-Format: application/yang-instances+cbor-seq)
   {
-    ["rule-id-value", 0, 3]: null
+    ["rule-id-value", 0, 3]: undefined
   }
 
   RES: 4.03 Forbidden
@@ -1150,7 +1150,7 @@ REQ:  POST </c>
       (Content-Format: application/yang-instances+cbor-seq)
 
 {
-  "/ietf-schc-mgmt-basic:reset-context": null
+  "/ietf-schc-mgmt-basic:reset-context": {}
 }
 
 RES:  2.04 Changed
@@ -1288,7 +1288,7 @@ The four management rules are given in {{sec-mgmt-rules-tables}}.
 
 The "ietf-schc" module, including the "management" feature, the "rule-status"
 leaf and the "context" container, is defined in {{I-D.toutain-schc-rfc9363bis}}
-(revision 2026-10-27). This document defines the "ietf-schc-mgmt-basic" module,
+(revision 2026-12-14). This document defines the "ietf-schc-mgmt-basic" module,
 which imports it and defines the "duplicate-rule" RPC
 ({{sec-duplicate-rule-rpc}}) and the "reset-context" RPC ({{sec-reset-rpc}}).
 The RPCs are only available when the "management" feature of "ietf-schc" is
