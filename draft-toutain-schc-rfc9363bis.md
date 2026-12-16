@@ -460,6 +460,12 @@ The Target Value is a list of binary sequences of any length, aligned to the lef
 
 * For equal and most significant bits (MSBs), the Target Value contains a single element. Therefore, the index is set to 0.
 * For match-mapping, the Target Value can contain several elements. Index values MUST start from 0 and MUST be contiguous.
+* An element MAY have an index and no value. It is used when a Target
+  Value is required by the data model but none is needed, as for the
+  payload (`fid-payload`) with the `ignore` MO and the `not-sent` CDA:
+  the payload is elided and the decompressor does not rebuild it. The
+  index is then 0. This is not a value of zero length, which is a
+  value.
 
 If the header field contains text, the binary sequence uses the same encoding.
 
@@ -951,6 +957,17 @@ module ietf-schc {
      model format and the global identifiers used to describe some
      operations in fields.
      This data model applies to both compression and fragmentation.";
+
+  revision 2026-12-14 {
+    description
+      "Describes the Target Value entry which has an 'index' and no
+       'value', used for instance for a payload which is neither sent
+       nor rebuilt. No data node, type or constraint changes with
+       respect to 2026-12-09.";
+    reference
+      "RFC XXXX Data Model for Static Context Header Compression
+                (SCHC)";
+  }
 
   revision 2026-12-09 {
     description
@@ -2202,7 +2219,18 @@ module ietf-schc {
     leaf value {
       type binary;
       description
-        "Target Value content as an untyped binary value.";
+        "Target Value content as an untyped binary value.
+
+         An entry of a Target Value list MAY have an 'index' and no
+         'value': there is then no value. It is used when a Target
+         Value is required by the model but none is needed. This is the
+         case of the payload ('fid-payload') with 'mo-ignore' and
+         'cda-not-sent': the payload is elided and the decompressor
+         does not have to rebuild it. The index of such an entry is 0.
+         A module augmenting this one may use the same form for a value
+         provided later, for instance in a template of Rules.
+
+         This is not a value of zero length, which is a value.";
     }
     reference
       "RFC 8724 SCHC: Generic Framework for Static Context Header
@@ -3163,7 +3191,7 @@ module ietf-schc {
   }
 }
 ~~~
-{: #Fig-schc title="SCHC YANG Data Model" sourcecode-name="ietf-schc@2026-12-09.yang" sourcecode-markers="true"}
+{: #Fig-schc title="SCHC YANG Data Model" sourcecode-name="ietf-schc@2026-12-14.yang" sourcecode-markers="true"}
 
 # IANA Considerations {#iana-considerations}
 
@@ -3537,6 +3565,11 @@ The informal Rules given {{Fig-example-rules}} are represented in XML, as shown 
   the management module to use.
 * Acknowledgments: the support of the SCHC Chair from IMT Atlantique and
   Afnic is acknowledged.
+* YANG Data Model: new revision `ietf-schc@2026-12-14`, which only
+  changes descriptions: a Target Value element may have an `index` and
+  no `value`, for instance for a payload which is neither sent nor
+  rebuilt; same SIDs as 2026-12-09. {{target_value}} describes this
+  case.
 
 # Acknowledgments {#acknowledgments}
 {:numbered="false"}
