@@ -452,19 +452,19 @@ The Device has priority because retrying with another rule ID is less costly for
 the Core than for a constrained Device.
 
 ~~~ aasvg
-            Core                        Device
+            Device                       Core
  X candidate  |==========\      /==========| X candidate
-     (v1)     |           \    /           |     (v2)
+     (v2)     |           \    /           |     (v1)
               | create     \  /    create  |
-              |   v1        \/       v2    |
+              |   v2        \/       v1    |
               |             /\             |
               |            /  \            |
               |           /    \           |
- X valid      |<=========/      \=========>| rejects v1
-     (v2)     |                            |
-              |======== 2.04 Changed =====>| X valid (v2)
+ rejects v1   |<=========/      \=========>| X valid
+              |                            |     (v2)
+ X valid (v2) |<====== 2.04 Changed =======|
               |                            |
- ignored      |<===== 4.09 Conflict =======|
+              |======= 4.09 Conflict =====>| ignored
 ~~~
 {: #Fig-simultaneous title='Crossing creations of the same rule ID'}
 
@@ -1988,6 +1988,8 @@ The following events do not change the status:
   range of 50 for ietf-schc-mgmt-basic, whose entry point is
   TBD-B-MGMT, the argument of `action-management` for the basic
   management.
+* {{Fig-simultaneous}}: the Device is on the left and the Core on the
+  right, as in the other figures.
 -->
 
 # Acknowledgments # {#acknowledgments}
