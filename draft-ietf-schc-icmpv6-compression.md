@@ -1,7 +1,7 @@
 ---
 title: "Static Context Header Compression (SCHC) for the Internet Control Message Protocol (ICMPv6)"
 abbrev: "SCHC ICMPv6 Compression"
-docname: draft-ietf-schc-icmpv6-compression-03
+docname: draft-ietf-schc-icmpv6-compression-04
 category: std
 ipr: trust200902
 submissiontype: IETF
@@ -1011,4 +1011,5 @@ Data Model drafts.
   module; the data following the ICMPv6 header is described by the
   generic `fid-payload` (seven new ICMPv6 Field IDs instead of
   eight), also in the examples and the YANG Data Model section.
+* The version of the draft is now -04.
 -->
